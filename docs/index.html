@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Workouts">
+<meta name="apple-mobile-web-app-title" content="Goose Gains">
 <meta name="theme-color" content="#f6f4f1" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#121116" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
-<title>Workouts</title>
+<title>Goose Gains</title>
 <style>
   :root {
     --bg: #f6f4f1; --surface: #ffffff; --ink: #1d1b20; --ink2: #5f5b66; --muted: #8e8a96;
@@ -51,6 +51,9 @@
   .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 
   /* Home */
+  .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; margin-bottom: 14px; }
+  .brand img { border-radius: 8px; display: block; }
+  .brand .eyebrow { margin-left: auto; font-weight: 500; }
   .next-title { font-size: 24px; font-weight: 700; letter-spacing: -0.01em; margin: 2px 0 4px; }
   .ex-list { margin: 14px 0 18px; padding: 0; list-style: none; color: var(--ink2); font-size: 15px; }
   .ex-list li { padding: 5px 0; display: flex; justify-content: space-between; gap: 12px; }
@@ -462,8 +465,9 @@ function homeView() {
   const month = todayISO().slice(0, 7);
 
   return h('div', {},
-    h('div', { class: 'eyebrow' }, new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })),
-    h('h1', {}, 'Ready when you are'),
+    h('div', { class: 'brand' }, h('img', { src: 'icon-192.png', alt: '', width: 30, height: 30 }), h('span', {}, 'Goose Gains'),
+      h('span', { class: 'eyebrow' }, new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }))),
+    h('h1', {}, 'Ready for liftoff'),
     banner && h('div', { class: 'banner' }, h('b', {}, banner.title), banner.lines.map(l => h('div', { class: 'small' }, l))),
     active
       ? h('div', { class: 'card' },

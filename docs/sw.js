@@ -2,7 +2,7 @@
 // no signal. This file never refreshes the cache by itself: the page checks for a new version each
 // time it comes to the foreground (checkUpdate in index.html), stores it here, and reloads.
 // Calls to the Google Sheet are not touched: the app queues those itself.
-const CACHE = 'workouts-v2';
+const CACHE = 'workouts-v3';
 const SHELL = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', event => {
