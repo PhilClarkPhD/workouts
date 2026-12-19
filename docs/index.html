@@ -51,6 +51,15 @@
   .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 
   /* Home */
+  .wk { padding: 12px 14px 12px 18px; }
+  .wk-head { display: flex; align-items: center; gap: 12px; }
+  .wk-toggle { flex: 1; min-width: 0; text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 6px 0; }
+  .wk-name { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chev { display: inline-block; width: 7px; height: 7px; margin-left: 9px; border-right: 2px solid; border-bottom: 2px solid; transform: rotate(45deg); vertical-align: 3px; }
+  .chev.up { transform: rotate(-135deg); vertical-align: -1px; }
+  .btn.start { flex: none; width: auto; min-height: 46px; padding: 0 22px; border-radius: 14px; font-size: 16px; }
+  .wk .ex-list { margin: 10px 0 4px; padding-top: 8px; border-top: 1px solid var(--line); }
+  .btn.new { margin-top: 12px; background: none; border: 1.5px dashed var(--line); color: var(--ink2); }
   .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; margin-bottom: 14px; }
   .brand img { border-radius: 8px; display: block; }
   .brand .eyebrow { margin-left: auto; font-weight: 500; }
@@ -299,7 +308,6 @@ function statusText() {
 }
 
 const lastDate = w => w.sessions.length ? w.sessions[w.sessions.length - 1].date : '';
-const nextWorkout = () => workouts.slice().sort((a, b) => lastDate(a).localeCompare(lastDate(b)))[0];
 function lastSets(w, ex) {
   for (let i = w.sessions.length - 1; i >= 0; i--) {
     const sets = w.sessions[i].sets[ex];
@@ -329,6 +337,7 @@ let updateReady = false;
 function applyUpdate() {
   if (updateReady && (view === 'home' || view === 'progress') && !banner && !sync.busy) location.reload();
 }
+let openCard = null; // workout expanded on the home screen
 let build = null;  // new-workout form
 let conn = null;   // sheet-connection form
 const VIEWS = { home: homeView, workout: workoutView, progress: progressView, builder: builderView, connect: connectView };
@@ -458,39 +467,42 @@ function startWorkout(w) {
 }
 
 function homeView() {
-  const next = nextWorkout();
   const active = draft && byName(draft.workout) ? draft : null;
-  const other = workouts.filter(w => w !== next);
   const all = workouts.flatMap(w => w.sessions.map(x => ({ date: x.date, workout: w.name }))).sort((a, b) => b.date.localeCompare(a.date));
   const month = todayISO().slice(0, 7);
+  // Longest ago first, so the workout that's due sits at the top. One in progress goes above everything.
+  const isActive = w => (active && active.workout === w.name ? 1 : 0);
+  const ordered = workouts.slice().sort((a, b) => isActive(b) - isActive(a) || lastDate(a).localeCompare(lastDate(b)));
+
+  const cards = ordered.map((w, i) => {
+    const resuming = !!isActive(w), open = openCard === w.name, last = lastDate(w);
+    return h('div', { class: 'card wk' },
+      h('div', { class: 'wk-head' },
+        h('button', { class: 'wk-toggle', 'aria-expanded': String(open), onclick: () => { openCard = open ? null : w.name; render(); } },
+          h('span', { class: 'wk-name' }, w.name),
+          h('span', { class: 'muted small' },
+            resuming ? 'In progress' : last ? fmtDate(last) + ' · ' + ago(last) : 'Not done yet',
+            h('span', { class: 'chev' + (open ? ' up' : ''), 'aria-hidden': 'true' }))),
+        h('button', { class: 'btn start' + (i === 0 ? '' : ' ghost'), 'aria-label': (resuming ? 'Resume ' : 'Start ') + w.name, onclick: () => {
+          if (resuming) return go('workout');
+          if (active && !confirm(active.workout + ' is in progress. Discard it and start ' + w.name + '?')) return;
+          rest = null; startWorkout(w);
+        } }, resuming ? 'Resume' : 'Start')),
+      open && h('ul', { class: 'ex-list' }, w.exercises.map(ex => {
+        const prev = lastSets(w, ex);
+        return h('li', {}, h('span', {}, ex), h('span', { class: 'muted num' }, prev ? prev.sets.map(fmtSet).join('  ') : ''));
+      })));
+  });
 
   return h('div', {},
     h('div', { class: 'brand' }, h('img', { src: 'icon-192.png', alt: '', width: 30, height: 30 }), h('span', {}, 'Goose Gains'),
       h('span', { class: 'eyebrow' }, new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }))),
     h('h1', {}, 'Ready for liftoff'),
     banner && h('div', { class: 'banner' }, h('b', {}, banner.title), banner.lines.map(l => h('div', { class: 'small' }, l))),
-    active
-      ? h('div', { class: 'card' },
-          h('div', { class: 'eyebrow' }, 'In progress'),
-          h('div', { class: 'next-title' }, draft.workout),
-          h('p', { class: 'muted small' }, 'Started ' + fmtDate(draft.date) + '. Your sets are saved.'),
-          h('button', { class: 'btn', onclick: () => go('workout') }, 'Resume'))
-      : !next
-      ? h('div', { class: 'card' },
-          h('div', { class: 'next-title' }, 'No workouts yet'),
-          h('p', { class: 'muted small' }, api && sync.busy ? 'Loading from the sheet…' : 'Build a workout to get started.'))
-      : h('div', { class: 'card' },
-          h('div', { class: 'eyebrow' }, 'Next up'),
-          h('div', { class: 'next-title' }, next.name),
-          h('div', { class: 'muted small' }, lastDate(next) ? 'Last done ' + fmtDate(lastDate(next)) + ' · ' + ago(lastDate(next)) : 'Not done yet'),
-          h('ul', { class: 'ex-list' }, next.exercises.map(ex => {
-            const prev = lastSets(next, ex);
-            return h('li', {}, h('span', {}, ex), h('span', { class: 'muted num' }, prev ? prev.sets.map(fmtSet).join('  ') : ''));
-          })),
-          h('button', { class: 'btn', onclick: () => startWorkout(next) }, 'Start ' + next.name)),
-    h('div', { class: 'actions' },
-      !active && other.map(w => h('button', { class: 'link', onclick: () => startWorkout(w) }, 'Do ' + w.name + ' instead')),
-      h('button', { class: 'link', onclick: openBuilder }, '+ New workout')),
+    cards.length ? cards : h('div', { class: 'card' },
+      h('div', { class: 'next-title' }, 'No workouts yet'),
+      h('p', { class: 'muted small' }, api && sync.busy ? 'Loading from the sheet…' : 'Build a workout to get started.')),
+    h('button', { class: 'btn new', onclick: openBuilder }, '+ New workout'),
     all.length ? [h('h2', {}, 'So far'),
     h('div', { class: 'tiles' },
       h('div', { class: 'tile' }, h('div', { class: 'v num' }, all.length), h('div', { class: 'k' }, 'workouts')),
