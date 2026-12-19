@@ -377,16 +377,6 @@ function pauseRest() {
   else { rest.end = Date.now() + rest.left; rest.left = null; unlockAudio(); }
   tickRest();
 }
-// −15 / +15 on the timer bar change only the countdown that is running; the default lives in Settings.
-function adjustRest(d) {
-  if (!rest || rest.rung) return;
-  const cur = rest.left != null ? rest.left : rest.end - Date.now();
-  const delta = Math.max(1000, cur + d * 1000) - cur;
-  if (rest.left != null) rest.left += delta; else rest.end += delta;
-  rest.total = Math.max(1, rest.total + delta / 1000);
-  tickRest();
-}
-
 // The chime is synthesised, so there is no sound file to download. Each note is [pitch in Hz, start, length] in seconds.
 const CHIME = { wave: 'sine', notes: [[880, 0, .2], [880, .3, .2], [880, .6, .2]] }; // three beeps
 
@@ -687,8 +677,6 @@ function workoutView() {
         h('button', { class: 'adj ico', 'aria-label': 'Pause timer', onclick: pauseRest },
           s('svg', { class: 'pause', viewBox: '0 0 14 14' }, s('rect', { x: 2, y: 1, width: 3.5, height: 12, rx: 1 }), s('rect', { x: 8.5, y: 1, width: 3.5, height: 12, rx: 1 })),
           s('svg', { class: 'play', viewBox: '0 0 14 14' }, s('path', { d: 'M3 1.5v11a.6.6 0 0 0 .9.5l9-5.5a.6.6 0 0 0 0-1l-9-5.5a.6.6 0 0 0-.9.5z' }))),
-        h('button', { class: 'adj', 'aria-label': '15 seconds less', onclick: () => adjustRest(-15) }, '−15'),
-        h('button', { class: 'adj', 'aria-label': '15 seconds more', onclick: () => adjustRest(15) }, '+15'),
         h('button', { class: 'rest-x', onclick: () => { rest = null; tickRest(); } }, 'Skip')),
       h('button', { class: 'btn' + (doneCount ? '' : ' ghost'), onclick: finishWorkout },
         doneCount === total ? 'Finish workout' : 'Finish (' + doneCount + ' of ' + total + ' sets)')));
