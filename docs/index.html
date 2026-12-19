@@ -54,6 +54,8 @@
   .next-title { font-size: 24px; font-weight: 700; letter-spacing: -0.01em; margin: 2px 0 4px; }
   .ex-list { margin: 14px 0 18px; padding: 0; list-style: none; color: var(--ink2); font-size: 15px; }
   .ex-list li { padding: 5px 0; display: flex; justify-content: space-between; gap: 12px; }
+  .ex-list li > :first-child, .ex-name, .last { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ex-list li > :last-child { flex: none; white-space: nowrap; }
   .banner { background: var(--accent-soft); border-radius: 16px; padding: 14px 16px; margin-bottom: 16px; }
   .banner b { display: block; }
   .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
@@ -103,9 +105,20 @@
   .footer .rest[hidden] { display: none; }
   .rest i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent-soft); transition: width .25s linear; }
   .rest > :not(i) { position: relative; }
-  .rest-main { flex: 1; display: flex; align-items: baseline; gap: 10px; }
-  .rest-k { font-size: 13px; font-weight: 600; color: var(--ink2); }
+  .rest-main { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.15; }
+  .rest-k { font-size: 12px; font-weight: 600; color: var(--ink2); }
   .rest-t { font-size: 24px; font-weight: 700; }
+  .rest .ico svg { display: block; width: 14px; height: 14px; fill: currentColor; }
+  .rest .ico .play, .rest.paused .ico .pause { display: none; }
+  .rest.paused .ico .play { display: block; }
+  .rest.paused i { opacity: .5; }
+  .rest.over { animation: restover .6s ease-in-out 5; }
+  @keyframes restover { 50% { transform: scale(1.03); } }
+  @media (prefers-reduced-motion: reduce) { .rest.over { animation: none; } }
+  .switch { position: relative; flex: none; width: 52px; height: 32px; border-radius: 16px; background: var(--line); transition: background .15s; }
+  .switch i { position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; transition: transform .15s; }
+  .switch.on { background: var(--accent); }
+  .switch.on i { transform: translateX(20px); }
   .rest button { height: 40px; padding: 0 12px; border-radius: 10px; background: var(--bg); font-weight: 600; font-size: 14px; }
   .rest.over i { background: var(--accent); }
   .rest.over .rest-k, .rest.over .rest-t { color: var(--accent-ink); }
@@ -154,7 +167,6 @@
     .check { width: 44px; }
     .footer { padding-left: 12px; padding-right: 12px; }
     .footer .rest { padding-left: 12px; gap: 4px; }
-    .rest-main { gap: 6px; }
     .rest-t { font-size: 22px; }
     .rest button { padding: 0 9px; }
     .tile { padding: 10px; }
@@ -328,33 +340,55 @@ let rest = null;                           // { end, total, rung }
 let restSecs = store.get('wk.rest', 90);   // remembers her last adjustment
 let audio = null, wakeLock = null;
 
+let timerOn = store.get('wk.timer', true); // the on/off switch under Settings
+
+// iOS only lets a page make sound if audio was started from a tap, so every tap that starts or
+// resumes the timer plays a silent blip to keep the chime allowed later.
+function unlockAudio() {
+  try {
+    // "ambient" mixes the chime with her music instead of stopping it. It also obeys the silent switch.
+    if (navigator.audioSession) navigator.audioSession.type = 'ambient';
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume();
+    const blip = audio.createBufferSource();
+    blip.buffer = audio.createBuffer(1, 1, 22050); blip.connect(audio.destination); blip.start(0);
+  } catch (e) {}
+}
 function startRest() {
-  rest = { end: Date.now() + restSecs * 1000, total: restSecs, rung: false };
-  // Audio has to be unlocked from a tap, so do it here rather than when the timer ends.
-  try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) {}
+  if (!timerOn) return;
+  rest = { end: Date.now() + restSecs * 1000, total: restSecs, rung: false, left: null }; // left = ms remaining while paused
+  unlockAudio();
+  tickRest();
+}
+function pauseRest() {
+  if (!rest || rest.rung) return;
+  if (rest.left == null) rest.left = Math.max(0, rest.end - Date.now());
+  else { rest.end = Date.now() + rest.left; rest.left = null; unlockAudio(); }
   tickRest();
 }
 function adjustRest(d) {
   if (!rest || rest.rung) return;
   const next = Math.min(600, Math.max(15, restSecs + d)), delta = next - restSecs;
   restSecs = next; store.set('wk.rest', restSecs);
-  rest.end += delta * 1000; rest.total += delta;
+  if (rest.left != null) rest.left = Math.max(1000, rest.left + delta * 1000); else rest.end += delta * 1000;
+  rest.total += delta;
   tickRest();
 }
 function chime() {
   if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
   if (!audio) return;
   try {
-    [0, 0.25].forEach(t => {
+    audio.resume();
+    [0, 0.3, 0.6].forEach(t => {
       const o = audio.createOscillator(), g = audio.createGain();
-      o.frequency.value = 880; g.gain.value = 0.2; o.connect(g); g.connect(audio.destination);
-      o.start(audio.currentTime + t); o.stop(audio.currentTime + t + 0.15);
+      o.frequency.value = 880; g.gain.value = 0.5; o.connect(g); g.connect(audio.destination);
+      o.start(audio.currentTime + t); o.stop(audio.currentTime + t + 0.2);
     });
   } catch (e) {}
 }
 // Runs off the clock, not a counter, so the time is still right after the phone was locked.
 function tickRest() {
-  if (rest) {
+  if (rest && rest.left == null) {
     const over = (Date.now() - rest.end) / 1000;
     if (over > 8) rest = null;                                   // "Go!" lingers for 8 seconds
     else if (over >= 0 && !rest.rung) { rest.rung = true; chime(); }
@@ -363,9 +397,12 @@ function tickRest() {
   if (!bar) return;
   bar.hidden = !rest;
   if (!rest) return;
-  const left = Math.max(0, Math.ceil((rest.end - Date.now()) / 1000));
+  const paused = rest.left != null;
+  const left = Math.max(0, Math.ceil((paused ? rest.left : rest.end - Date.now()) / 1000));
   bar.classList.toggle('over', rest.rung);
-  bar.querySelector('.rest-k').textContent = rest.rung ? 'Rest over' : 'Rest';
+  bar.classList.toggle('paused', paused);
+  bar.querySelector('.ico').setAttribute('aria-label', paused ? 'Resume timer' : 'Pause timer');
+  bar.querySelector('.rest-k').textContent = rest.rung ? 'Rest over' : paused ? 'Paused' : 'Rest';
   bar.querySelector('.rest-t').textContent = rest.rung ? 'Go!' : Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
   bar.querySelector('i').style.width = rest.rung ? '100%' : 100 * (1 - left / rest.total) + '%';
 }
@@ -441,6 +478,11 @@ function homeView() {
     h('h2', {}, 'Recent'),
     h('div', { class: 'list' }, all.slice(0, 6).map(x =>
       h('div', { class: 'row' }, h('span', {}, x.workout), h('span', { class: 'muted small' }, fmtDate(x.date) + ' · ' + ago(x.date)))))] : null,
+    h('h2', {}, 'Settings'),
+    h('div', { class: 'card' }, h('div', { class: 'row' },
+      h('div', {}, h('div', {}, 'Rest timer'), h('div', { class: 'muted small' }, 'Counts down after each set you tick')),
+      h('button', { class: 'switch' + (timerOn ? ' on' : ''), role: 'switch', 'aria-checked': String(timerOn), 'aria-label': 'Rest timer',
+        onclick: () => { timerOn = !timerOn; store.set('wk.timer', timerOn); if (!timerOn) rest = null; render(); } }, h('i')))),
     h('h2', {}, 'Sheet'),
     h('div', { class: 'card small' },
       h('div', { class: 'muted' }, statusText()),
@@ -571,7 +613,7 @@ function workoutView() {
         h('span', { class: 'ex-name' }, ex),
         h('span', { class: 'pill num' + (done === 3 ? ' done' : '') }, done === 3 ? '✓ Done' : done + ' / 3')),
       open
-        ? [h('p', { class: 'last num' }, prev ? 'Last time (' + fmtDate(prev.date) + '):  ' + prev.sets.map(fmtSet).join('   ') : 'First time'),
+        ? [h('p', { class: 'last num' }, prev ? 'Last (' + fmtDate(prev.date) + '): ' + prev.sets.map(fmtSet).join('  ') : 'First time'),
            h('div', { class: 'sets' },
              h('div', { class: 'set-head' }, h('span'), h('span', {}, 'lb'), h('span', {}, 'reps'), h('span')),
              sets.map((set, i) => h('div', { class: 'set' + (set.done ? ' on' : '') },
@@ -606,6 +648,9 @@ function workoutView() {
       h('div', { id: 'rest', class: 'rest', hidden: true },
         h('i'),
         h('div', { class: 'rest-main' }, h('span', { class: 'rest-k' }, 'Rest'), h('span', { class: 'rest-t num' })),
+        h('button', { class: 'adj ico', 'aria-label': 'Pause timer', onclick: pauseRest },
+          s('svg', { class: 'pause', viewBox: '0 0 14 14' }, s('rect', { x: 2, y: 1, width: 3.5, height: 12, rx: 1 }), s('rect', { x: 8.5, y: 1, width: 3.5, height: 12, rx: 1 })),
+          s('svg', { class: 'play', viewBox: '0 0 14 14' }, s('path', { d: 'M3 1.5v11a.6.6 0 0 0 .9.5l9-5.5a.6.6 0 0 0 0-1l-9-5.5a.6.6 0 0 0-.9.5z' }))),
         h('button', { class: 'adj', 'aria-label': '15 seconds less', onclick: () => adjustRest(-15) }, '−15'),
         h('button', { class: 'adj', 'aria-label': '15 seconds more', onclick: () => adjustRest(15) }, '+15'),
         h('button', { onclick: () => { rest = null; tickRest(); } }, 'Skip')),
