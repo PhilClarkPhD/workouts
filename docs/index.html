@@ -74,11 +74,11 @@
   .pill.done { background: var(--accent-soft); color: var(--ink); }
   .last { color: var(--muted); font-size: 14px; margin: 4px 0 0; }
   .sets { margin-top: 14px; display: grid; gap: 10px; }
-  .set, .set-head { display: grid; grid-template-columns: 18px 1fr 1fr 48px; gap: 8px; align-items: center; }
+  .set, .set-head { display: grid; grid-template-columns: 18px 1.3fr 1fr 48px; gap: 8px; align-items: center; }
   .set-head { font-size: 12px; color: var(--muted); text-align: center; margin-bottom: -4px; }
   .set-n { color: var(--muted); font-weight: 600; font-size: 14px; text-align: center; }
   .stepper { display: flex; align-items: stretch; background: var(--bg); border-radius: 14px; height: 48px; overflow: hidden; }
-  .stepper button { width: 38px; font-size: 22px; color: var(--ink2); flex: none; }
+  .stepper button { width: 32px; font-size: 22px; color: var(--ink2); flex: none; }
   .stepper button:active { background: var(--line); }
   .stepper input {
     flex: 1; min-width: 0; width: 100%; border: 0; background: none; text-align: center; font-size: 19px; font-weight: 650;
@@ -92,7 +92,7 @@
     background: linear-gradient(transparent, var(--bg) 30%);
   }
   .footer > * { max-width: 448px; margin: 0 auto; }
-  #app.workout { padding-bottom: calc(env(safe-area-inset-bottom) + 170px); }
+  #app[data-view="workout"], #app[data-view="builder"] { padding-bottom: calc(env(safe-area-inset-bottom) + 170px); }
 
   /* Rest timer */
   .footer .rest {
@@ -143,6 +143,22 @@
   .chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
   .chip { font-size: 13px; padding: 3px 8px; border-radius: 8px; background: var(--bg); color: var(--ink2); font-variant-numeric: tabular-nums; }
   .chip.top { background: var(--accent-soft); color: var(--ink); font-weight: 600; }
+
+  /* Narrow phones, and iPhones set to Display Zoom "Larger Text" (320pt wide) */
+  @media (max-width: 360px) {
+    #app { padding-left: 12px; padding-right: 12px; }
+    .card { padding: 14px; }
+    .set, .set-head { grid-template-columns: 14px 1.25fr 1fr 44px; gap: 6px; }
+    .stepper button { width: 28px; }
+    .stepper input { font-size: 18px; }
+    .check { width: 44px; }
+    .footer { padding-left: 12px; padding-right: 12px; }
+    .footer .rest { padding-left: 12px; gap: 4px; }
+    .rest-main { gap: 6px; }
+    .rest-t { font-size: 22px; }
+    .rest button { padding: 0 9px; }
+    .tile { padding: 10px; }
+  }
 
   /* Tabs */
   #tabs {
@@ -295,7 +311,7 @@ const VIEWS = { home: homeView, workout: workoutView, progress: progressView, bu
 function go(v) { view = v; render(); window.scrollTo(0, 0); }
 function render() {
   if (view === 'workout' && !(draft && byName(draft.workout))) view = 'home';
-  app.className = view;
+  app.dataset.view = view; // not a class: view names like "progress" collide with component classes
   app.replaceChildren(VIEWS[view]());
   tabs.hidden = view !== 'home' && view !== 'progress';
   tabs.replaceChildren(
@@ -678,19 +694,22 @@ function lineChart(points) {
 function progressView() {
   if (!workouts.length) return h('div', {}, h('h1', {}, 'Progress'), h('div', { class: 'card muted' }, 'Nothing to show yet.'));
   if (!picked || !byName(picked.split('|')[0])) picked = workouts[0].name + '|' + workouts[0].exercises[0];
-  const [wName, ex] = picked.split('|');
-  const points = history(byName(wName), ex);
-  const select = h('select', { class: 'picker', 'aria-label': 'Exercise', onchange: e => { picked = e.target.value; render(); } },
+  const body = h('div', {}, progressBody());
+  // The picker stays in place; only the content under it is swapped when the exercise changes.
+  const select = h('select', { class: 'picker', 'aria-label': 'Exercise',
+      onchange: e => { picked = e.target.value; body.replaceChildren(...progressBody()); } },
     workouts.map(w => h('optgroup', { label: w.name }, w.exercises.map(e =>
       h('option', { value: w.name + '|' + e, selected: w.name + '|' + e === picked }, e)))));
-
-  if (!points.length) return h('div', {}, h('h1', {}, 'Progress'), select, h('div', { class: 'card muted' }, 'No sets logged yet.'));
+  return h('div', {}, h('h1', {}, 'Progress'), select, body);
+}
+function progressBody() {
+  const [wName, ex] = picked.split('|');
+  const points = history(byName(wName), ex);
+  if (!points.length) return [h('div', { class: 'card muted' }, 'No sets logged yet.')];
 
   const best = points.reduce((a, b) => b.top > a.top ? b : a);
   const first = points[0], latest = points[points.length - 1], delta = latest.top - first.top;
-  return h('div', {},
-    h('h1', {}, 'Progress'),
-    select,
+  return [
     h('div', { class: 'tiles' },
       h('div', { class: 'tile' }, h('div', { class: 'v num' }, best.top), h('div', { class: 'k' }, 'best lb · ' + fmtDate(best.date))),
       h('div', { class: 'tile' }, h('div', { class: 'v num' }, latest.top), h('div', { class: 'k' }, 'latest lb')),
@@ -701,7 +720,7 @@ function progressView() {
     h('div', { class: 'list' }, points.slice().reverse().slice(0, 12).map(p =>
       h('div', { class: 'row' },
         h('span', { class: 'small' }, fmtDate(p.date)),
-        h('span', { class: 'chips' }, p.sets.map(set => h('span', { class: 'chip' + (set && set[0] === p.top ? ' top' : '') }, fmtSet(set))))))));
+        h('span', { class: 'chips' }, p.sets.map(set => h('span', { class: 'chip' + (set && set[0] === p.top ? ' top' : '') }, fmtSet(set)))))))];
 }
 
 /* ---------- start ---------- */
