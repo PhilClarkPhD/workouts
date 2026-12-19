@@ -119,6 +119,12 @@
   .switch i { position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; transition: transform .15s; }
   .switch.on { background: var(--accent); }
   .switch.on i { transform: translateX(20px); }
+  .setting { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .stepper.len { width: 150px; height: 44px; flex: none; }
+  .stepper.len span { flex: 1; align-self: center; text-align: center; font-size: 17px; font-weight: 650; }
+  .opts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .opt { height: 40px; padding: 0 14px; border-radius: 12px; background: var(--bg); font-weight: 600; font-size: 15px; color: var(--ink2); border: 2px solid transparent; }
+  .opt.on { background: var(--accent-soft); color: var(--ink); border-color: var(--accent); }
   .rest button { height: 40px; padding: 0 12px; border-radius: 10px; background: var(--bg); font-weight: 600; font-size: 14px; }
   .rest.over i { background: var(--accent); }
   .rest.over .rest-k, .rest.over .rest-t { color: var(--accent-ink); }
@@ -337,7 +343,7 @@ const field = (label, obj, key, attrs) => h('label', { class: 'field' }, h('span
 
 /* ---------- rest timer & screen wake ---------- */
 let rest = null;                           // { end, total, rung }
-let restSecs = store.get('wk.rest', 90);   // remembers her last adjustment
+let restSecs = store.get('wk.rest', 90);   // default rest length, set under Settings
 let audio = null, wakeLock = null;
 
 let timerOn = store.get('wk.timer', true); // the on/off switch under Settings
@@ -360,32 +366,56 @@ function startRest() {
   unlockAudio();
   tickRest();
 }
+function setRestSecs(secs) { restSecs = Math.min(600, Math.max(15, secs)); store.set('wk.rest', restSecs); render(); }
 function pauseRest() {
   if (!rest || rest.rung) return;
   if (rest.left == null) rest.left = Math.max(0, rest.end - Date.now());
   else { rest.end = Date.now() + rest.left; rest.left = null; unlockAudio(); }
   tickRest();
 }
+// −15 / +15 on the timer bar change only the countdown that is running; the default lives in Settings.
 function adjustRest(d) {
   if (!rest || rest.rung) return;
-  const next = Math.min(600, Math.max(15, restSecs + d)), delta = next - restSecs;
-  restSecs = next; store.set('wk.rest', restSecs);
-  if (rest.left != null) rest.left = Math.max(1000, rest.left + delta * 1000); else rest.end += delta * 1000;
-  rest.total += delta;
+  const cur = rest.left != null ? rest.left : rest.end - Date.now();
+  const delta = Math.max(1000, cur + d * 1000) - cur;
+  if (rest.left != null) rest.left += delta; else rest.end += delta;
+  rest.total = Math.max(1, rest.total + delta / 1000);
   tickRest();
 }
-function chime() {
-  if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+
+// Chimes are synthesised, so there are no sound files to download. Each note is [pitch in Hz, start, length] in seconds.
+const CHIMES = {
+  rise:     { label: 'Rise',      wave: 'triangle', notes: [[523.25, 0, .2], [659.25, .14, .2], [783.99, .28, .2], [1046.5, .42, .6]] },
+  dingdong: { label: 'Ding dong', wave: 'sine',     notes: [[1318.5, 0, .8], [1046.5, .38, 1.1]] },
+  sparkle:  { label: 'Sparkle',   wave: 'sine',     notes: [[1568, 0, .16], [2093, .08, .16], [2637, .16, .16], [3136, .24, .6]] },
+  tada:     { label: 'Ta-da',     wave: 'triangle', notes: [[523.25, 0, .13], [523.25, .16, .13], [659.25, .32, .7], [783.99, .32, .7], [1046.5, .32, .7]] },
+  beeps:    { label: 'Beeps',     wave: 'sine',     notes: [[880, 0, .2], [880, .3, .2], [880, .6, .2]] },
+};
+let chimeName = store.get('wk.chime', 'rise');
+if (!CHIMES[chimeName]) chimeName = 'rise';
+
+function playChime(name) {
   if (!audio) return;
   try {
     audio.resume();
-    [0, 0.3, 0.6].forEach(t => {
+    const c = CHIMES[name], t0 = audio.currentTime + 0.03;
+    c.notes.forEach(([freq, at, len]) => {
       const o = audio.createOscillator(), g = audio.createGain();
-      o.frequency.value = 880; g.gain.value = 0.5; o.connect(g); g.connect(audio.destination);
-      o.start(audio.currentTime + t); o.stop(audio.currentTime + t + 0.2);
+      o.type = c.wave; o.frequency.value = freq;
+      // Quick attack, smooth fade: sounds like a struck bell rather than a flat beep.
+      g.gain.setValueAtTime(0.0001, t0 + at);
+      g.gain.exponentialRampToValueAtTime(0.3, t0 + at + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + len);
+      o.connect(g); g.connect(audio.destination);
+      o.start(t0 + at); o.stop(t0 + at + len + 0.05);
     });
   } catch (e) {}
 }
+function chime() {
+  if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+  playChime(chimeName);
+}
+const fmtSecs = secs => Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0');
 // Runs off the clock, not a counter, so the time is still right after the phone was locked.
 function tickRest() {
   if (rest && rest.left == null) {
@@ -403,7 +433,7 @@ function tickRest() {
   bar.classList.toggle('paused', paused);
   bar.querySelector('.ico').setAttribute('aria-label', paused ? 'Resume timer' : 'Pause timer');
   bar.querySelector('.rest-k').textContent = rest.rung ? 'Rest over' : paused ? 'Paused' : 'Rest';
-  bar.querySelector('.rest-t').textContent = rest.rung ? 'Go!' : Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+  bar.querySelector('.rest-t').textContent = rest.rung ? 'Go!' : fmtSecs(left);
   bar.querySelector('i').style.width = rest.rung ? '100%' : 100 * (1 - left / rest.total) + '%';
 }
 setInterval(tickRest, 250);
@@ -482,7 +512,20 @@ function homeView() {
     h('div', { class: 'card' }, h('div', { class: 'row' },
       h('div', {}, h('div', {}, 'Rest timer'), h('div', { class: 'muted small' }, 'Counts down after each set you tick')),
       h('button', { class: 'switch' + (timerOn ? ' on' : ''), role: 'switch', 'aria-checked': String(timerOn), 'aria-label': 'Rest timer',
-        onclick: () => { timerOn = !timerOn; store.set('wk.timer', timerOn); if (!timerOn) rest = null; render(); } }, h('i')))),
+        onclick: () => { timerOn = !timerOn; store.set('wk.timer', timerOn); if (!timerOn) rest = null; render(); } }, h('i'))),
+      timerOn && [
+        h('div', { class: 'row setting' },
+          h('div', {}, 'Rest length'),
+          h('div', { class: 'stepper len' },
+            h('button', { 'aria-label': '15 seconds less', onclick: () => setRestSecs(restSecs - 15) }, '−'),
+            h('span', { class: 'num' }, fmtSecs(restSecs)),
+            h('button', { 'aria-label': '15 seconds more', onclick: () => setRestSecs(restSecs + 15) }, '+'))),
+        h('div', { class: 'setting' },
+          h('div', {}, 'Chime'),
+          h('div', { class: 'muted small' }, 'Tap one to hear it. Silent mode mutes it.'),
+          h('div', { class: 'opts' }, Object.keys(CHIMES).map(k =>
+            h('button', { class: 'opt' + (k === chimeName ? ' on' : ''), 'aria-pressed': String(k === chimeName),
+              onclick: () => { chimeName = k; store.set('wk.chime', k); unlockAudio(); playChime(k); render(); } }, CHIMES[k].label))))]),
     h('h2', {}, 'Sheet'),
     h('div', { class: 'card small' },
       h('div', { class: 'muted' }, statusText()),
