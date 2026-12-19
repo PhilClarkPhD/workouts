@@ -122,9 +122,6 @@
   .setting { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
   .stepper.len { width: 150px; height: 44px; flex: none; }
   .stepper.len span { flex: 1; align-self: center; text-align: center; font-size: 17px; font-weight: 650; }
-  .opts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-  .opt { height: 40px; padding: 0 14px; border-radius: 12px; background: var(--bg); font-weight: 600; font-size: 15px; color: var(--ink2); border: 2px solid transparent; }
-  .opt.on { background: var(--accent-soft); color: var(--ink); border-color: var(--accent); }
   .rest button { height: 40px; padding: 0 12px; border-radius: 10px; background: var(--bg); font-weight: 600; font-size: 14px; }
   .rest.over i { background: var(--accent); }
   .rest.over .rest-k, .rest.over .rest-t { color: var(--accent-ink); }
@@ -282,7 +279,7 @@ async function syncNow() {
   } catch (e) {
     sync.error = e instanceof TypeError ? 'No connection right now. Will try again.' : e.message;
   }
-  sync.busy = false; paint();
+  sync.busy = false; paint(); applyUpdate();
   if (!sync.error && outbox.length) syncNow(); // something was queued while we were syncing
 }
 // Refresh the screen after background work, but never while she is typing in a form or mid-workout.
@@ -322,11 +319,18 @@ let picked = null; // "Workout A|Bench Press"
 const app = document.getElementById('app');
 const tabs = document.getElementById('tabs');
 
+// When this copy of the app was published, shown under Settings so it's easy to tell which one is running.
+const VERSION = new Date(document.lastModified).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+let updateReady = false;
+// Reload into a downloaded update, but never mid-workout, mid-form, mid-sync or over a "Saved" message.
+function applyUpdate() {
+  if (updateReady && (view === 'home' || view === 'progress') && !banner && !sync.busy) location.reload();
+}
 let build = null;  // new-workout form
 let conn = null;   // sheet-connection form
 const VIEWS = { home: homeView, workout: workoutView, progress: progressView, builder: builderView, connect: connectView };
 
-function go(v) { view = v; render(); window.scrollTo(0, 0); }
+function go(v) { view = v; render(); window.scrollTo(0, 0); applyUpdate(); }
 function render() {
   if (view === 'workout' && !(draft && byName(draft.workout))) view = 'home';
   app.dataset.view = view; // not a class: view names like "progress" collide with component classes
@@ -391,8 +395,7 @@ const CHIMES = {
   tada:     { label: 'Ta-da',     wave: 'triangle', notes: [[523.25, 0, .13], [523.25, .16, .13], [659.25, .32, .7], [783.99, .32, .7], [1046.5, .32, .7]] },
   beeps:    { label: 'Beeps',     wave: 'sine',     notes: [[880, 0, .2], [880, .3, .2], [880, .6, .2]] },
 };
-let chimeName = store.get('wk.chime', 'rise');
-if (!CHIMES[chimeName]) chimeName = 'rise';
+const chimeName = 'rise';
 
 function playChime(name) {
   if (!audio) return;
@@ -433,6 +436,7 @@ function tickRest() {
   bar.classList.toggle('paused', paused);
   bar.querySelector('.ico').setAttribute('aria-label', paused ? 'Resume timer' : 'Pause timer');
   bar.querySelector('.rest-k').textContent = rest.rung ? 'Rest over' : paused ? 'Paused' : 'Rest';
+  bar.querySelector('.rest-x').textContent = rest.rung ? 'Close' : 'Skip';
   bar.querySelector('.rest-t').textContent = rest.rung ? 'Go!' : fmtSecs(left);
   bar.querySelector('i').style.width = rest.rung ? '100%' : 100 * (1 - left / rest.total) + '%';
 }
@@ -520,12 +524,7 @@ function homeView() {
             h('button', { 'aria-label': '15 seconds less', onclick: () => setRestSecs(restSecs - 15) }, '−'),
             h('span', { class: 'num' }, fmtSecs(restSecs)),
             h('button', { 'aria-label': '15 seconds more', onclick: () => setRestSecs(restSecs + 15) }, '+'))),
-        h('div', { class: 'setting' },
-          h('div', {}, 'Chime'),
-          h('div', { class: 'muted small' }, 'Tap one to hear it. Silent mode mutes it.'),
-          h('div', { class: 'opts' }, Object.keys(CHIMES).map(k =>
-            h('button', { class: 'opt' + (k === chimeName ? ' on' : ''), 'aria-pressed': String(k === chimeName),
-              onclick: () => { chimeName = k; store.set('wk.chime', k); unlockAudio(); playChime(k); render(); } }, CHIMES[k].label))))]),
+]),
     h('h2', {}, 'Sheet'),
     h('div', { class: 'card small' },
       h('div', { class: 'muted' }, statusText()),
@@ -538,7 +537,8 @@ function homeView() {
         } }, 'Delete stuck change') : null,
         !api && outbox.length ? h('button', { class: 'link', onclick: () => {
           if (confirm('Remove everything logged on this phone while not connected?')) { outbox = []; store.set('wk.outbox', outbox); rebuild(); render(); }
-        } }, 'Clear test data') : null)));
+        } }, 'Clear test data') : null)),
+    h('p', { class: 'muted small', style: 'text-align:center;margin-top:20px' }, 'App version ' + VERSION));
 }
 
 /* ---------- new workout ---------- */
@@ -696,7 +696,7 @@ function workoutView() {
           s('svg', { class: 'play', viewBox: '0 0 14 14' }, s('path', { d: 'M3 1.5v11a.6.6 0 0 0 .9.5l9-5.5a.6.6 0 0 0 0-1l-9-5.5a.6.6 0 0 0-.9.5z' }))),
         h('button', { class: 'adj', 'aria-label': '15 seconds less', onclick: () => adjustRest(-15) }, '−15'),
         h('button', { class: 'adj', 'aria-label': '15 seconds more', onclick: () => adjustRest(15) }, '+15'),
-        h('button', { onclick: () => { rest = null; tickRest(); } }, 'Skip')),
+        h('button', { class: 'rest-x', onclick: () => { rest = null; tickRest(); } }, 'Skip')),
       h('button', { class: 'btn' + (doneCount ? '' : ' ghost'), onclick: finishWorkout },
         doneCount === total ? 'Finish workout' : 'Finish (' + doneCount + ' of ' + total + ' sets)')));
 }
@@ -823,9 +823,41 @@ if (link) {
   render();
 }
 syncNow();
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+/* ---------- app updates ---------- */
+// An iPhone home-screen app is usually resumed, not reloaded, so it would never notice a new release.
+// Each time the app comes to the foreground, compare the published page with the cached copy that
+// is running; if it changed, store the new one and reload as soon as that won't interrupt anything.
+const online = location.protocol.startsWith('http') && 'serviceWorker' in navigator && 'caches' in window;
+async function checkUpdate() {
+  if (!online) return;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (reg) reg.update().catch(() => {});
+    const name = (await caches.keys()).find(k => k.startsWith('workouts-'));
+    if (!name) return;
+    const res = await fetch('./', { cache: 'no-store' });
+    if (!res.ok) return;
+    const fresh = await res.clone().text();
+    const cache = await caches.open(name);
+    const old = await cache.match('./');
+    if (old && (await old.text()) === fresh) return;
+    await cache.put('./', res);
+    if (old) { updateReady = true; applyUpdate(); }
+  } catch (e) {}
+}
+if (online) {
+  const hadWorker = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+  // A replaced service worker brings a fresh cache with it; reload to match (not on the very first install).
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadWorker) { updateReady = true; applyUpdate(); } });
+  checkUpdate();
+}
 window.addEventListener('online', syncNow);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { syncNow(); tickRest(); wake(); } });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { banner = null; return; } // a stale "Saved" message shouldn't hold back an update
+  syncNow(); tickRest(); wake(); checkUpdate();
+});
 </script>
 </body>
 </html>

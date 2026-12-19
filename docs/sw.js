@@ -1,11 +1,16 @@
-// Offline support. The app's own files are served from the phone's cache straight away (so it opens
-// instantly with no signal) and refreshed in the background; an update shows up the next time the app
-// is opened. Calls to the Google Sheet are not touched here: the app queues those itself.
-const CACHE = 'workouts-v1';
+// Offline support. The app's files are served from the phone's cache, so it opens instantly with
+// no signal. This file never refreshes the cache by itself: the page checks for a new version each
+// time it comes to the foreground (checkUpdate in index.html), stores it here, and reloads.
+// Calls to the Google Sheet are not touched: the app queues those itself.
+const CACHE = 'workouts-v2';
 const SHELL = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: 'reload' skips the browser's own HTTP cache, which GitHub Pages lets go stale for 10 minutes.
+  event.waitUntil(
+    caches.open(CACHE)
+      .then(cache => cache.addAll(SHELL.map(url => new Request(url, { cache: 'reload' }))))
+      .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', event => {
@@ -17,14 +22,13 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
   const req = event.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  // 'no-store' requests are the page's update check: let them go straight to the network.
+  if (req.method !== 'GET' || req.cache === 'no-store' || new URL(req.url).origin !== self.location.origin) return;
   event.respondWith(caches.open(CACHE).then(async cache => {
     const cached = await cache.match(req, { ignoreSearch: true });
-    const fresh = fetch(req).then(res => {
-      if (res.ok) cache.put(req, res.clone());
-      return res;
-    });
-    if (cached) { fresh.catch(() => {}); return cached; }
-    return fresh;
+    if (cached) return cached;
+    const res = await fetch(req);
+    if (res.ok) cache.put(req, res.clone());
+    return res;
   }));
 });
