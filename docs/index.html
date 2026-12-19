@@ -1,0 +1,724 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Workouts">
+<meta name="theme-color" content="#f6f4f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121116" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<title>Workouts</title>
+<style>
+  :root {
+    --bg: #f6f4f1; --surface: #ffffff; --ink: #1d1b20; --ink2: #5f5b66; --muted: #8e8a96;
+    --line: #e7e3ea; --accent: #6d5ae6; --accent-ink: #ffffff; --accent-soft: #eeebff; --good: #1f9d6b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121116; --surface: #1c1b22; --ink: #f2f0f5; --ink2: #b5b0bf; --muted: #85808f;
+      --line: #2d2b36; --accent: #8b7af0; --accent-ink: #17142b; --accent-soft: #2a2647; --good: #5fd0a0;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 0; background: none; padding: 0; }
+  #app {
+    max-width: 480px; margin: 0 auto;
+    padding: calc(env(safe-area-inset-top) + 20px) 16px calc(env(safe-area-inset-bottom) + 96px);
+  }
+  h1 { font-size: 30px; line-height: 1.15; margin: 2px 0 20px; letter-spacing: -0.02em; }
+  h2 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 28px 4px 10px; }
+  .eyebrow { color: var(--muted); font-size: 14px; font-weight: 500; }
+  .card { background: var(--surface); border-radius: 20px; padding: 18px; border: 1px solid var(--line); }
+  .card + .card { margin-top: 12px; }
+  .muted { color: var(--muted); } .small { font-size: 14px; }
+  .num { font-variant-numeric: tabular-nums; }
+  .btn {
+    display: block; width: 100%; min-height: 54px; border-radius: 16px; font-weight: 600; font-size: 17px;
+    background: var(--accent); color: var(--accent-ink);
+  }
+  .btn:active { opacity: 0.85; }
+  .btn.ghost { background: var(--accent-soft); color: var(--ink); }
+  .link { color: var(--ink2); font-size: 15px; padding: 14px 4px; text-decoration: underline; text-underline-offset: 3px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+  /* Home */
+  .next-title { font-size: 24px; font-weight: 700; letter-spacing: -0.01em; margin: 2px 0 4px; }
+  .ex-list { margin: 14px 0 18px; padding: 0; list-style: none; color: var(--ink2); font-size: 15px; }
+  .ex-list li { padding: 5px 0; display: flex; justify-content: space-between; gap: 12px; }
+  .banner { background: var(--accent-soft); border-radius: 16px; padding: 14px 16px; margin-bottom: 16px; }
+  .banner b { display: block; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .tile { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; }
+  .tile .v { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+  .tile .k { font-size: 12px; color: var(--muted); }
+  .list { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 4px 18px; }
+  .list > div { padding: 12px 0; border-top: 1px solid var(--line); }
+  .list > div:first-child { border-top: 0; }
+
+  /* Workout */
+  .topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .progress { height: 6px; border-radius: 3px; background: var(--line); margin: 0 0 18px; overflow: hidden; }
+  .progress i { display: block; height: 100%; border-radius: 3px; background: var(--accent); transition: width .25s; }
+  .ex-head { width: 100%; text-align: left; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .ex-name { font-size: 18px; font-weight: 650; }
+  .pill { font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--bg); color: var(--ink2); white-space: nowrap; }
+  .pill.done { background: var(--accent-soft); color: var(--ink); }
+  .last { color: var(--muted); font-size: 14px; margin: 4px 0 0; }
+  .sets { margin-top: 14px; display: grid; gap: 10px; }
+  .set, .set-head { display: grid; grid-template-columns: 18px 1fr 1fr 48px; gap: 8px; align-items: center; }
+  .set-head { font-size: 12px; color: var(--muted); text-align: center; margin-bottom: -4px; }
+  .set-n { color: var(--muted); font-weight: 600; font-size: 14px; text-align: center; }
+  .stepper { display: flex; align-items: stretch; background: var(--bg); border-radius: 14px; height: 48px; overflow: hidden; }
+  .stepper button { width: 38px; font-size: 22px; color: var(--ink2); flex: none; }
+  .stepper button:active { background: var(--line); }
+  .stepper input {
+    flex: 1; min-width: 0; width: 100%; border: 0; background: none; text-align: center; font-size: 19px; font-weight: 650;
+    font-variant-numeric: tabular-nums; padding: 0; outline: none;
+  }
+  .check { width: 48px; height: 48px; border-radius: 14px; border: 2px solid var(--line); font-size: 22px; color: transparent; }
+  .check.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .set.on .stepper { opacity: 0.6; }
+  .footer {
+    position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 16px calc(env(safe-area-inset-bottom) + 12px);
+    background: linear-gradient(transparent, var(--bg) 30%);
+  }
+  .footer > * { max-width: 448px; margin: 0 auto; }
+  #app.workout { padding-bottom: calc(env(safe-area-inset-bottom) + 170px); }
+
+  /* Rest timer */
+  .footer .rest {
+    position: relative; overflow: hidden; display: flex; align-items: center; gap: 6px; margin-bottom: 10px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 8px 8px 8px 16px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, .12);
+  }
+  .footer .rest[hidden] { display: none; }
+  .rest i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent-soft); transition: width .25s linear; }
+  .rest > :not(i) { position: relative; }
+  .rest-main { flex: 1; display: flex; align-items: baseline; gap: 10px; }
+  .rest-k { font-size: 13px; font-weight: 600; color: var(--ink2); }
+  .rest-t { font-size: 24px; font-weight: 700; }
+  .rest button { height: 40px; padding: 0 12px; border-radius: 10px; background: var(--bg); font-weight: 600; font-size: 14px; }
+  .rest.over i { background: var(--accent); }
+  .rest.over .rest-k, .rest.over .rest-t { color: var(--accent-ink); }
+  .rest.over .adj { display: none; }
+
+  /* Forms (new workout, sheet connection) */
+  .field { display: block; margin-bottom: 12px; }
+  .field span { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 4px 6px; }
+  .field input, .ex-row input {
+    width: 100%; height: 50px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface);
+    padding: 0 14px; font-size: 17px; outline: none;
+  }
+  .ex-row input { background: var(--bg); border-color: transparent; }
+  .field input:focus, .ex-row input:focus { border-color: var(--accent); }
+  .ex-row { display: grid; grid-template-columns: 18px 1fr 40px; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .ex-row .x { height: 44px; font-size: 24px; color: var(--muted); }
+  .error { background: var(--accent-soft); border-radius: 12px; padding: 10px 14px; font-size: 14px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 0 18px; margin-top: 4px; }
+  .actions .link { padding: 10px 0 0; }
+
+  /* Progress */
+  select.picker {
+    width: 100%; height: 52px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface);
+    padding: 0 16px; font-size: 17px; font-weight: 600; margin-bottom: 12px;
+  }
+  .chart { position: relative; touch-action: pan-y; margin: 6px -6px 0; }
+  .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .chart text { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+  .chart .end { fill: var(--ink); font-weight: 650; font-size: 12px; }
+  .tip {
+    position: absolute; top: -6px; pointer-events: none; background: var(--ink); color: var(--bg);
+    border-radius: 10px; padding: 6px 10px; font-size: 12.5px; line-height: 1.35; white-space: nowrap; transform: translateX(-50%);
+  }
+  .tip b { font-size: 14px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .chip { font-size: 13px; padding: 3px 8px; border-radius: 8px; background: var(--bg); color: var(--ink2); font-variant-numeric: tabular-nums; }
+  .chip.top { background: var(--accent-soft); color: var(--ink); font-weight: 600; }
+
+  /* Tabs */
+  #tabs {
+    position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; gap: 8px;
+    padding: 10px 16px calc(env(safe-area-inset-bottom) + 10px);
+    background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border-top: 1px solid var(--line);
+  }
+  #tabs button { flex: 1; max-width: 200px; height: 44px; border-radius: 12px; font-weight: 600; color: var(--muted); }
+  #tabs button.on { background: var(--accent-soft); color: var(--ink); }
+  #tabs[hidden] { display: none; }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav id="tabs"></nav>
+<script src="data.js"></script>
+<script>
+'use strict';
+
+/* ---------- tiny helpers ---------- */
+function make(ns, tag, props, kids) {
+  const el = ns ? document.createElementNS(ns, tag) : document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid);
+  return el;
+}
+const h = (tag, props, ...kids) => make(null, tag, props, kids);
+const s = (tag, props, ...kids) => make('http://www.w3.org/2000/svg', tag, props, kids);
+
+const store = {
+  get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} },
+};
+
+const todayISO = () => new Date().toLocaleDateString('en-CA');
+const toDate = iso => new Date(iso + 'T12:00:00');
+const fmtDate = (iso, opts) => toDate(iso).toLocaleDateString(undefined, opts || { month: 'short', day: 'numeric' });
+function ago(iso) {
+  const d = Math.round((toDate(todayISO()) - toDate(iso)) / 864e5);
+  return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d < 14 ? d + ' days ago' : Math.round(d / 7) + ' weeks ago';
+}
+const fmtSet = set => set ? set[0] + '×' + set[1] : '–';
+
+/* ---------- data & sync ---------- */
+// The Google Sheet is the source of truth. The phone keeps the last copy it read ("cache") plus
+// changes not yet sent ("outbox"), so everything works offline and syncs when it can.
+// With no sheet connected, optional demo data from data.js (not published) is used instead.
+let api = store.get('wk.api', null);       // { url, key } of the Apps Script web app
+let outbox = store.get('wk.outbox', []);   // [{ action: 'saveSession' | 'createWorkout', ... }]
+let workouts = [];
+const sync = { busy: false, error: '', rejected: false };
+const byName = name => workouts.find(w => w.name === name);
+
+function applyOp(op) {
+  if (op.action === 'createWorkout') {
+    if (!byName(op.name)) workouts.push({ name: op.name, exercises: op.exercises.slice(), sessions: [] });
+  } else if (op.action === 'saveSession') {
+    const w = byName(op.workout);
+    if (!w) return;
+    const sess = { date: op.date, sets: op.sets };
+    const i = w.sessions.findIndex(x => x.date === op.date);
+    if (i >= 0) w.sessions[i] = sess; else w.sessions.push(sess);
+  }
+}
+function rebuild() {
+  const base = api ? store.get('wk.cache', []) : (window.SEED ? window.SEED.workouts : []);
+  workouts = base.map(w => ({ name: w.name, exercises: w.exercises.slice(), sessions: w.sessions.slice() }));
+  outbox.forEach(applyOp);
+  workouts.forEach(w => w.sessions.sort((a, b) => a.date.localeCompare(b.date)));
+}
+function queue(op) { outbox.push(op); store.set('wk.outbox', outbox); rebuild(); syncNow(); }
+
+async function call(body) {
+  // POSTs go as text/plain so the browser sends them without a CORS preflight, which Apps Script can't answer.
+  const res = body
+    ? await fetch(api.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ key: api.key }, body)) })
+    : await fetch(api.url + '?key=' + encodeURIComponent(api.key));
+  let data;
+  try { data = await res.json(); }
+  catch (e) { throw new Error('The sheet did not answer as expected. Check the web app is deployed with access set to "Anyone".'); }
+  if (!data.ok) { const err = new Error(data.error || 'The sheet refused the request.'); err.rejected = true; throw err; }
+  return data;
+}
+
+async function syncNow() {
+  if (!api || sync.busy) return;
+  sync.busy = true; sync.error = ''; sync.rejected = false; paint();
+  try {
+    while (outbox.length) {
+      try { await call(outbox[0]); }
+      catch (e) { sync.rejected = !!e.rejected; throw e; }
+      outbox.shift(); store.set('wk.outbox', outbox);
+    }
+    const data = await call();
+    store.set('wk.cache', data.workouts); store.set('wk.synced', Date.now());
+    rebuild();
+  } catch (e) {
+    sync.error = e instanceof TypeError ? 'No connection right now. Will try again.' : e.message;
+  }
+  sync.busy = false; paint();
+  if (!sync.error && outbox.length) syncNow(); // something was queued while we were syncing
+}
+// Refresh the screen after background work, but never while she is typing in a form or mid-workout.
+function paint() { if (view === 'home' || view === 'progress') render(); }
+
+function statusText() {
+  if (!api) return 'Not connected to a sheet. Workouts are saved on this phone only.';
+  if (sync.busy) return 'Syncing with the sheet…';
+  const waiting = outbox.length ? outbox.length + (outbox.length > 1 ? ' changes' : ' change') + ' waiting to sync. ' : '';
+  if (sync.error) return waiting + sync.error;
+  const t = store.get('wk.synced', 0), mins = Math.round((Date.now() - t) / 6e4);
+  return waiting + (!t ? 'Not synced yet.' : 'Synced with the sheet ' +
+    (mins < 1 ? 'just now.' : mins < 60 ? mins + ' min ago.' : new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '.'));
+}
+
+const lastDate = w => w.sessions.length ? w.sessions[w.sessions.length - 1].date : '';
+const nextWorkout = () => workouts.slice().sort((a, b) => lastDate(a).localeCompare(lastDate(b)))[0];
+function lastSets(w, ex) {
+  for (let i = w.sessions.length - 1; i >= 0; i--) {
+    const sets = w.sessions[i].sets[ex];
+    if (sets && sets.some(Boolean)) return { date: w.sessions[i].date, sets };
+  }
+  return null;
+}
+function history(w, ex) {
+  return w.sessions
+    .map(x => ({ date: x.date, sets: x.sets[ex] || [] }))
+    .filter(x => x.sets.some(Boolean))
+    .map(x => ({ date: x.date, sets: x.sets, top: Math.max(...x.sets.filter(Boolean).map(v => v[0])) }));
+}
+
+/* ---------- state ---------- */
+let view = 'home';
+let banner = null;
+let draft = store.get('wk.draft', null);
+let picked = null; // "Workout A|Bench Press"
+const app = document.getElementById('app');
+const tabs = document.getElementById('tabs');
+
+let build = null;  // new-workout form
+let conn = null;   // sheet-connection form
+const VIEWS = { home: homeView, workout: workoutView, progress: progressView, builder: builderView, connect: connectView };
+
+function go(v) { view = v; render(); window.scrollTo(0, 0); }
+function render() {
+  if (view === 'workout' && !(draft && byName(draft.workout))) view = 'home';
+  app.className = view;
+  app.replaceChildren(VIEWS[view]());
+  tabs.hidden = view !== 'home' && view !== 'progress';
+  tabs.replaceChildren(
+    h('button', { class: view === 'home' ? 'on' : '', onclick: () => go('home') }, 'Today'),
+    h('button', { class: view === 'progress' ? 'on' : '', onclick: () => go('progress') }, 'Progress'));
+  tickRest(); wake();
+}
+const topbar = (...kids) => h('div', { class: 'topbar' }, kids);
+const field = (label, obj, key, attrs) => h('label', { class: 'field' }, h('span', {}, label),
+  h('input', Object.assign({ type: 'text', value: obj[key], oninput: e => { obj[key] = e.target.value; } }, attrs)));
+
+/* ---------- rest timer & screen wake ---------- */
+let rest = null;                           // { end, total, rung }
+let restSecs = store.get('wk.rest', 90);   // remembers her last adjustment
+let audio = null, wakeLock = null;
+
+function startRest() {
+  rest = { end: Date.now() + restSecs * 1000, total: restSecs, rung: false };
+  // Audio has to be unlocked from a tap, so do it here rather than when the timer ends.
+  try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) {}
+  tickRest();
+}
+function adjustRest(d) {
+  if (!rest || rest.rung) return;
+  const next = Math.min(600, Math.max(15, restSecs + d)), delta = next - restSecs;
+  restSecs = next; store.set('wk.rest', restSecs);
+  rest.end += delta * 1000; rest.total += delta;
+  tickRest();
+}
+function chime() {
+  if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+  if (!audio) return;
+  try {
+    [0, 0.25].forEach(t => {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.frequency.value = 880; g.gain.value = 0.2; o.connect(g); g.connect(audio.destination);
+      o.start(audio.currentTime + t); o.stop(audio.currentTime + t + 0.15);
+    });
+  } catch (e) {}
+}
+// Runs off the clock, not a counter, so the time is still right after the phone was locked.
+function tickRest() {
+  if (rest) {
+    const over = (Date.now() - rest.end) / 1000;
+    if (over > 8) rest = null;                                   // "Go!" lingers for 8 seconds
+    else if (over >= 0 && !rest.rung) { rest.rung = true; chime(); }
+  }
+  const bar = document.getElementById('rest');
+  if (!bar) return;
+  bar.hidden = !rest;
+  if (!rest) return;
+  const left = Math.max(0, Math.ceil((rest.end - Date.now()) / 1000));
+  bar.classList.toggle('over', rest.rung);
+  bar.querySelector('.rest-k').textContent = rest.rung ? 'Rest over' : 'Rest';
+  bar.querySelector('.rest-t').textContent = rest.rung ? 'Go!' : Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+  bar.querySelector('i').style.width = rest.rung ? '100%' : 100 * (1 - left / rest.total) + '%';
+}
+setInterval(tickRest, 250);
+
+// Keep the screen on during a workout, where the browser allows it.
+async function wake() {
+  try {
+    if (view === 'workout' && !document.hidden) {
+      if (!wakeLock && navigator.wakeLock) {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      }
+    } else if (wakeLock) { await wakeLock.release(); }
+  } catch (e) {}
+}
+
+/* ---------- home ---------- */
+function startWorkout(w) {
+  const sets = {};
+  for (const ex of w.exercises) {
+    const prev = lastSets(w, ex);
+    const fallback = prev ? prev.sets.find(Boolean) : [0, 8];
+    sets[ex] = [0, 1, 2].map(i => {
+      const p = (prev && prev.sets[i]) || fallback;
+      return { w: p[0], r: p[1], done: false };
+    });
+  }
+  draft = { workout: w.name, date: todayISO(), open: w.exercises[0], sets };
+  store.set('wk.draft', draft);
+  banner = null;
+  go('workout');
+}
+
+function homeView() {
+  const next = nextWorkout();
+  const active = draft && byName(draft.workout) ? draft : null;
+  const other = workouts.filter(w => w !== next);
+  const all = workouts.flatMap(w => w.sessions.map(x => ({ date: x.date, workout: w.name }))).sort((a, b) => b.date.localeCompare(a.date));
+  const month = todayISO().slice(0, 7);
+
+  return h('div', {},
+    h('div', { class: 'eyebrow' }, new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })),
+    h('h1', {}, 'Ready when you are'),
+    banner && h('div', { class: 'banner' }, h('b', {}, banner.title), banner.lines.map(l => h('div', { class: 'small' }, l))),
+    active
+      ? h('div', { class: 'card' },
+          h('div', { class: 'eyebrow' }, 'In progress'),
+          h('div', { class: 'next-title' }, draft.workout),
+          h('p', { class: 'muted small' }, 'Started ' + fmtDate(draft.date) + '. Your sets are saved.'),
+          h('button', { class: 'btn', onclick: () => go('workout') }, 'Resume'))
+      : !next
+      ? h('div', { class: 'card' },
+          h('div', { class: 'next-title' }, 'No workouts yet'),
+          h('p', { class: 'muted small' }, api && sync.busy ? 'Loading from the sheet…' : 'Build a workout to get started.'))
+      : h('div', { class: 'card' },
+          h('div', { class: 'eyebrow' }, 'Next up'),
+          h('div', { class: 'next-title' }, next.name),
+          h('div', { class: 'muted small' }, lastDate(next) ? 'Last done ' + fmtDate(lastDate(next)) + ' · ' + ago(lastDate(next)) : 'Not done yet'),
+          h('ul', { class: 'ex-list' }, next.exercises.map(ex => {
+            const prev = lastSets(next, ex);
+            return h('li', {}, h('span', {}, ex), h('span', { class: 'muted num' }, prev ? prev.sets.map(fmtSet).join('  ') : ''));
+          })),
+          h('button', { class: 'btn', onclick: () => startWorkout(next) }, 'Start ' + next.name)),
+    h('div', { class: 'actions' },
+      !active && other.map(w => h('button', { class: 'link', onclick: () => startWorkout(w) }, 'Do ' + w.name + ' instead')),
+      h('button', { class: 'link', onclick: openBuilder }, '+ New workout')),
+    all.length ? [h('h2', {}, 'So far'),
+    h('div', { class: 'tiles' },
+      h('div', { class: 'tile' }, h('div', { class: 'v num' }, all.length), h('div', { class: 'k' }, 'workouts')),
+      h('div', { class: 'tile' }, h('div', { class: 'v num' }, all.filter(x => x.date.startsWith(month)).length), h('div', { class: 'k' }, 'this month')),
+      h('div', { class: 'tile' }, h('div', { class: 'v num' }, all.length ? Math.round((toDate(todayISO()) - toDate(all[all.length - 1].date)) / 6048e5) : 0), h('div', { class: 'k' }, 'weeks in'))),
+    h('h2', {}, 'Recent'),
+    h('div', { class: 'list' }, all.slice(0, 6).map(x =>
+      h('div', { class: 'row' }, h('span', {}, x.workout), h('span', { class: 'muted small' }, fmtDate(x.date) + ' · ' + ago(x.date)))))] : null,
+    h('h2', {}, 'Sheet'),
+    h('div', { class: 'card small' },
+      h('div', { class: 'muted' }, statusText()),
+      h('div', { class: 'actions' },
+        api && h('button', { class: 'link', onclick: syncNow }, 'Sync now'),
+        h('button', { class: 'link', onclick: () => openConnect() }, api ? 'Connection' : 'Connect a sheet'),
+        // A change the sheet refuses would block everything behind it, so offer a way out.
+        api && sync.rejected && outbox.length ? h('button', { class: 'link', onclick: () => {
+          if (confirm('Delete the change the sheet refused? It will not be saved to the sheet.')) { outbox.shift(); store.set('wk.outbox', outbox); rebuild(); syncNow(); }
+        } }, 'Delete stuck change') : null,
+        !api && outbox.length ? h('button', { class: 'link', onclick: () => {
+          if (confirm('Remove everything logged on this phone while not connected?')) { outbox = []; store.set('wk.outbox', outbox); rebuild(); render(); }
+        } }, 'Clear test data') : null)));
+}
+
+/* ---------- new workout ---------- */
+function openBuilder() {
+  const letter = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').find(l => !byName('Workout ' + l));
+  build = { name: letter ? 'Workout ' + letter : '', exercises: ['', '', ''], error: '' };
+  banner = null;
+  go('builder');
+}
+function builderView() {
+  const known = Array.from(new Set(workouts.flatMap(w => w.exercises))).sort();
+  return h('div', {},
+    topbar(h('button', { class: 'link', onclick: () => go('home') }, '‹ Cancel')),
+    h('h1', {}, 'New workout'),
+    field('Name', build, 'name', { maxlength: 40 }),
+    h('h2', {}, 'Exercises'),
+    h('div', { class: 'card' },
+      build.exercises.map((ex, i) => h('div', { class: 'ex-row' },
+        h('span', { class: 'set-n' }, i + 1),
+        h('input', { type: 'text', list: 'known', value: ex, placeholder: 'Exercise name', maxlength: 40, 'aria-label': 'Exercise ' + (i + 1),
+          oninput: e => { build.exercises[i] = e.target.value; } }),
+        h('button', { class: 'x', 'aria-label': 'Remove exercise ' + (i + 1), onclick: () => { build.exercises.splice(i, 1); render(); } }, '×'))),
+      h('button', { class: 'btn ghost', onclick: () => {
+        build.exercises.push(''); render();
+        const inputs = app.querySelectorAll('.ex-row input'); inputs[inputs.length - 1].focus();
+      } }, '+ Add exercise')),
+    h('datalist', { id: 'known' }, known.map(k => h('option', { value: k }))),
+    h('p', { class: 'muted small' }, 'Three sets per exercise, like your other workouts.' + (api ? ' It gets its own tab in your sheet.' : '')),
+    build.error && h('p', { class: 'error' }, build.error),
+    h('div', { class: 'footer' }, h('button', { class: 'btn', onclick: saveBuilder }, 'Save workout')));
+}
+function saveBuilder() {
+  const name = build.name.trim().replace(/\s+/g, ' ');
+  const exs = build.exercises.map(x => x.trim().replace(/\s+/g, ' ')).filter(Boolean);
+  let err = '';
+  if (!name) err = 'Give the workout a name.';
+  else if (/[\[\]*?:\/\\]/.test(name)) err = 'The name can\'t contain [ ] * ? : / or \\ (Google Sheets tab rules).';
+  else if (workouts.some(w => w.name.toLowerCase() === name.toLowerCase())) err = 'There is already a workout with that name.';
+  else if (!exs.length) err = 'Add at least one exercise.';
+  else if (new Set(exs.map(x => x.toLowerCase())).size !== exs.length) err = 'Each exercise can only appear once.';
+  if (err) { build.error = err; render(); return; }
+  build = null;
+  banner = { title: name + ' is ready', lines: [exs.length + (exs.length > 1 ? ' exercises' : ' exercise') + '. Start it whenever you like.'] };
+  queue({ action: 'createWorkout', name, exercises: exs });
+  go('home');
+}
+
+/* ---------- sheet connection ---------- */
+function openConnect(prefill) {
+  conn = Object.assign({ url: api ? api.url : '', key: api ? api.key : '', error: '', busy: false }, prefill);
+  go('connect');
+}
+function connectView() {
+  return h('div', {},
+    topbar(h('button', { class: 'link', onclick: () => go('home') }, '‹ Back')),
+    h('h1', {}, 'Sheet connection'),
+    h('p', { class: 'muted small' }, 'Paste the web app URL and the key from the Apps Script set-up. They are stored on this phone only.'),
+    field('Web app URL', conn, 'url', { type: 'url', autocapitalize: 'off', autocorrect: 'off', placeholder: 'https://script.google.com/macros/s/…/exec' }),
+    field('Key', conn, 'key', { autocapitalize: 'off', autocorrect: 'off' }),
+    conn.error && h('p', { class: 'error' }, conn.error),
+    h('button', { class: 'btn', disabled: conn.busy, onclick: saveConnect }, conn.busy ? 'Checking…' : 'Connect'),
+    api && !conn.busy ? h('button', { class: 'link', onclick: () => {
+      if (!confirm('Disconnect this phone from the sheet? The sheet itself is not changed.')) return;
+      api = null; ['wk.api', 'wk.cache', 'wk.synced'].forEach(store.del);
+      rebuild(); go('home');
+    } }, 'Disconnect this phone') : null);
+}
+async function saveConnect() {
+  // Pasting a whole set-up link (…#connect=<url>&key=<key>) into the URL box fills in both fields.
+  const pasted = conn.url.match(/#connect=([^&]+)&key=(\S+)/);
+  if (pasted) { conn.url = decodeURIComponent(pasted[1]); conn.key = decodeURIComponent(pasted[2]); }
+  const url = conn.url.trim(), key = conn.key.trim();
+  if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)) { conn.error = 'The URL should start with https://script.google.com/ and end with /exec.'; render(); return; }
+  if (!key) { conn.error = 'Enter the key (the SECRET from the script).'; render(); return; }
+  const prev = api;
+  api = { url, key }; conn.busy = true; conn.error = ''; render();
+  try {
+    const data = await call();
+    // Anything logged before connecting was test data unless she says otherwise.
+    if (!prev && outbox.length && !confirm(outbox.length + ' change(s) were saved on this phone before connecting. OK sends them to the sheet; Cancel deletes them.')) outbox = [];
+    store.set('wk.outbox', outbox); store.set('wk.api', api); store.set('wk.cache', data.workouts); store.set('wk.synced', Date.now());
+    conn = null; rebuild(); go('home'); syncNow();
+  } catch (e) {
+    api = prev; conn.busy = false;
+    conn.error = e instanceof TypeError ? 'Could not reach that address. Check the URL and your connection.' : e.message;
+    render();
+  }
+}
+
+/* ---------- workout ---------- */
+function saveDraft() { store.set('wk.draft', draft); }
+
+function stepper(set, key, step, label) {
+  const input = h('input', { type: 'text', inputmode: 'decimal', value: set[key], 'aria-label': label,
+    onfocus: e => e.target.select(),
+    oninput: e => { const v = parseFloat(e.target.value); set[key] = isFinite(v) && v >= 0 ? v : 0; saveDraft(); } });
+  const bump = d => { set[key] = Math.max(0, set[key] + d); input.value = set[key]; saveDraft(); };
+  return h('div', { class: 'stepper' },
+    h('button', { 'aria-label': 'Less ' + label, onclick: () => bump(-step) }, '−'), input,
+    h('button', { 'aria-label': 'More ' + label, onclick: () => bump(step) }, '+'));
+}
+
+function workoutView() {
+  const w = byName(draft.workout);
+  const total = w.exercises.length * 3;
+  const doneCount = w.exercises.reduce((n, ex) => n + draft.sets[ex].filter(x => x.done).length, 0);
+
+  const cards = w.exercises.map(ex => {
+    const sets = draft.sets[ex];
+    const done = sets.filter(x => x.done).length;
+    const open = draft.open === ex;
+    const prev = lastSets(w, ex);
+    return h('div', { class: 'card' },
+      h('button', { class: 'ex-head', 'aria-expanded': String(open), onclick: () => { draft.open = open ? null : ex; saveDraft(); render(); } },
+        h('span', { class: 'ex-name' }, ex),
+        h('span', { class: 'pill num' + (done === 3 ? ' done' : '') }, done === 3 ? '✓ Done' : done + ' / 3')),
+      open
+        ? [h('p', { class: 'last num' }, prev ? 'Last time (' + fmtDate(prev.date) + '):  ' + prev.sets.map(fmtSet).join('   ') : 'First time'),
+           h('div', { class: 'sets' },
+             h('div', { class: 'set-head' }, h('span'), h('span', {}, 'lb'), h('span', {}, 'reps'), h('span')),
+             sets.map((set, i) => h('div', { class: 'set' + (set.done ? ' on' : '') },
+               h('span', { class: 'set-n' }, i + 1),
+               stepper(set, 'w', 5, 'weight'),
+               stepper(set, 'r', 1, 'reps'),
+               h('button', { class: 'check' + (set.done ? ' on' : ''), 'aria-label': 'Set ' + (i + 1) + ' done', 'aria-pressed': String(set.done),
+                 onclick: () => {
+                   set.done = !set.done;
+                   // When the last set of an exercise is ticked, move on to the next unfinished one.
+                   if (set.done && sets.every(x => x.done)) draft.open = w.exercises.find(e => !draft.sets[e].every(x => x.done)) || null;
+                   if (set.done) { if (w.exercises.every(e => draft.sets[e].every(x => x.done))) rest = null; else startRest(); }
+                   saveDraft(); render();
+                 } }, '✓'))))]
+        : done > 0 && done < 3 || done === 3
+          ? h('p', { class: 'last num' }, sets.map(x => x.done ? x.w + '×' + x.r : '–').join('   '))
+          : null);
+  });
+
+  return h('div', {},
+    topbar(
+      h('button', { class: 'link', onclick: () => go('home') }, '‹ Back'),
+      h('button', { class: 'link', onclick: () => {
+        if (confirm('Discard this workout?')) { draft = null; rest = null; store.del('wk.draft'); go('home'); }
+      } }, 'Discard')),
+    h('div', { class: 'eyebrow' }, fmtDate(draft.date, { weekday: 'long', month: 'long', day: 'numeric' })),
+    h('h1', {}, w.name),
+    h('div', { class: 'progress', role: 'progressbar', 'aria-valuenow': doneCount, 'aria-valuemax': total },
+      h('i', { style: 'width:' + (100 * doneCount / total) + '%' })),
+    cards,
+    h('div', { class: 'footer' },
+      h('div', { id: 'rest', class: 'rest', hidden: true },
+        h('i'),
+        h('div', { class: 'rest-main' }, h('span', { class: 'rest-k' }, 'Rest'), h('span', { class: 'rest-t num' })),
+        h('button', { class: 'adj', 'aria-label': '15 seconds less', onclick: () => adjustRest(-15) }, '−15'),
+        h('button', { class: 'adj', 'aria-label': '15 seconds more', onclick: () => adjustRest(15) }, '+15'),
+        h('button', { onclick: () => { rest = null; tickRest(); } }, 'Skip')),
+      h('button', { class: 'btn' + (doneCount ? '' : ' ghost'), onclick: finishWorkout },
+        doneCount === total ? 'Finish workout' : 'Finish (' + doneCount + ' of ' + total + ' sets)')));
+}
+
+function finishWorkout() {
+  const w = byName(draft.workout);
+  const sets = {}, bests = [];
+  let any = false;
+  for (const ex of w.exercises) {
+    sets[ex] = draft.sets[ex].map(x => x.done ? [x.w, x.r] : null);
+    const done = sets[ex].filter(Boolean);
+    if (!done.length) continue;
+    any = true;
+    const before = history(w, ex);
+    const top = Math.max(...done.map(v => v[0]));
+    if (before.length && top > Math.max(...before.map(x => x.top))) bests.push(ex + ': ' + top + ' lb');
+  }
+  if (!any) { alert('Tick at least one set first, or use Discard.'); return; }
+  const unfinished = w.exercises.length * 3 - Object.values(sets).flat().filter(Boolean).length;
+  if (unfinished && !confirm(unfinished + ' set(s) not ticked will be saved as skipped. Finish anyway?')) return;
+
+  const op = { action: 'saveSession', workout: w.name, date: draft.date, sets };
+  draft = null; rest = null; store.del('wk.draft');
+  banner = { title: bests.length ? 'Saved. New personal best!' : 'Saved. Nice work!', lines: bests };
+  queue(op);
+  go('home');
+}
+
+/* ---------- progress ---------- */
+function lineChart(points) {
+  const W = 340, H = 190, m = { l: 30, r: 40, t: 14, b: 24 };
+  const vals = points.map(p => p.top), lo = Math.min(...vals), hi = Math.max(...vals);
+  const step = [5, 10, 20, 25, 50, 100].find(x => (hi - lo) / x <= 4) || 200;
+  const y0 = Math.floor(lo / step) * step, y1 = Math.max(Math.ceil(hi / step) * step, y0 + step);
+  const t = points.map(p => +toDate(p.date)), t0 = t[0], t1 = t[t.length - 1];
+  const x = v => t1 === t0 ? (m.l + W - m.r) / 2 : m.l + (v - t0) / (t1 - t0) * (W - m.l - m.r);
+  const y = v => H - m.b - (v - y0) / (y1 - y0) * (H - m.t - m.b);
+  const xy = points.map((p, i) => [x(t[i]), y(p.top)]);
+
+  const grid = [];
+  for (let v = y0; v <= y1; v += step) grid.push(
+    s('line', { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: 'var(--line)', 'stroke-width': 1 }),
+    s('text', { x: m.l - 6, y: y(v) + 4, 'text-anchor': 'end' }, v));
+
+  const months = [];
+  const d = new Date(t0); d.setDate(1); d.setMonth(d.getMonth() + 1);
+  for (; +d <= t1; d.setMonth(d.getMonth() + 1)) months.push(new Date(d));
+  const every = Math.ceil(months.length / 8);
+  const xLabels = months.filter((_, i) => i % every === 0).map(mo =>
+    s('text', { x: x(+mo), y: H - 6, 'text-anchor': 'middle' }, mo.toLocaleDateString(undefined, { month: 'short' })));
+
+  const last = xy[xy.length - 1];
+  const cross = s('line', { y1: m.t, y2: H - m.b, stroke: 'var(--muted)', 'stroke-width': 1, visibility: 'hidden' });
+  const dot = s('circle', { r: 5, fill: 'var(--accent)', stroke: 'var(--surface)', 'stroke-width': 2, visibility: 'hidden' });
+  const tip = h('div', { class: 'tip', hidden: true });
+  const svg = s('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Heaviest set per workout over time' },
+    grid, xLabels,
+    s('polyline', { points: xy.map(p => p.join(',')).join(' '), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }),
+    cross,
+    s('circle', { cx: last[0], cy: last[1], r: 4, fill: 'var(--accent)', stroke: 'var(--surface)', 'stroke-width': 2 }),
+    s('text', { class: 'end', x: last[0] + 8, y: last[1] + 4 }, vals[vals.length - 1]),
+    dot);
+  const wrap = h('div', { class: 'chart' }, svg, tip);
+
+  function show(e) {
+    const box = svg.getBoundingClientRect(), k = box.width / W, px = (e.clientX - box.left) / k;
+    let i = 0;
+    xy.forEach((p, j) => { if (Math.abs(p[0] - px) < Math.abs(xy[i][0] - px)) i = j; });
+    cross.setAttribute('x1', xy[i][0]); cross.setAttribute('x2', xy[i][0]); cross.setAttribute('visibility', 'visible');
+    dot.setAttribute('cx', xy[i][0]); dot.setAttribute('cy', xy[i][1]); dot.setAttribute('visibility', 'visible');
+    tip.replaceChildren(h('b', {}, points[i].top + ' lb'), ' · ' + fmtDate(points[i].date), h('br'), points[i].sets.map(fmtSet).join('  '));
+    tip.hidden = false;
+    const half = tip.offsetWidth / 2;
+    tip.style.left = Math.min(Math.max(xy[i][0] * k, half), box.width - half) + 'px';
+  }
+  function hide() { cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); tip.hidden = true; }
+  svg.addEventListener('pointerdown', show);
+  svg.addEventListener('pointermove', show);
+  svg.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hide(); });
+  return wrap;
+}
+
+function progressView() {
+  if (!workouts.length) return h('div', {}, h('h1', {}, 'Progress'), h('div', { class: 'card muted' }, 'Nothing to show yet.'));
+  if (!picked || !byName(picked.split('|')[0])) picked = workouts[0].name + '|' + workouts[0].exercises[0];
+  const [wName, ex] = picked.split('|');
+  const points = history(byName(wName), ex);
+  const select = h('select', { class: 'picker', 'aria-label': 'Exercise', onchange: e => { picked = e.target.value; render(); } },
+    workouts.map(w => h('optgroup', { label: w.name }, w.exercises.map(e =>
+      h('option', { value: w.name + '|' + e, selected: w.name + '|' + e === picked }, e)))));
+
+  if (!points.length) return h('div', {}, h('h1', {}, 'Progress'), select, h('div', { class: 'card muted' }, 'No sets logged yet.'));
+
+  const best = points.reduce((a, b) => b.top > a.top ? b : a);
+  const first = points[0], latest = points[points.length - 1], delta = latest.top - first.top;
+  return h('div', {},
+    h('h1', {}, 'Progress'),
+    select,
+    h('div', { class: 'tiles' },
+      h('div', { class: 'tile' }, h('div', { class: 'v num' }, best.top), h('div', { class: 'k' }, 'best lb · ' + fmtDate(best.date))),
+      h('div', { class: 'tile' }, h('div', { class: 'v num' }, latest.top), h('div', { class: 'k' }, 'latest lb')),
+      h('div', { class: 'tile' }, h('div', { class: 'v num' }, (delta > 0 ? '+' : delta < 0 ? '−' : '') + Math.abs(delta)), h('div', { class: 'k' }, 'lb since ' + fmtDate(first.date, { month: 'short' })))),
+    h('h2', {}, 'Heaviest set each workout (lb)'),
+    h('div', { class: 'card' }, lineChart(points)),
+    h('h2', {}, 'History'),
+    h('div', { class: 'list' }, points.slice().reverse().slice(0, 12).map(p =>
+      h('div', { class: 'row' },
+        h('span', { class: 'small' }, fmtDate(p.date)),
+        h('span', { class: 'chips' }, p.sets.map(set => h('span', { class: 'chip' + (set && set[0] === p.top ? ' top' : '') }, fmtSet(set))))))));
+}
+
+/* ---------- start ---------- */
+store.del('wk.sessions'); // left over from the first prototype
+rebuild();
+// A set-up link (…/#connect=<url>&key=<key>) pre-fills the connection form, to save typing on the phone.
+const link = location.hash.match(/^#connect=([^&]+)&key=(.+)$/);
+if (link) {
+  history.replaceState(null, '', location.pathname);
+  openConnect({ url: decodeURIComponent(link[1]), key: decodeURIComponent(link[2]) });
+} else {
+  render();
+}
+syncNow();
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+window.addEventListener('online', syncNow);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { syncNow(); tickRest(); wake(); } });
+</script>
+</body>
+</html>
