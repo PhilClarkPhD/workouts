@@ -497,7 +497,7 @@ function homeView() {
       h('div', { class: 'row' }, h('span', {}, x.workout), h('span', { class: 'muted small' }, fmtDate(x.date) + ' · ' + ago(x.date)))))] : null,
     h('h2', {}, 'Settings'),
     h('div', { class: 'card' }, h('div', { class: 'row' },
-      h('div', {}, h('div', {}, 'Rest timer'), h('div', { class: 'muted small' }, 'Counts down after each set you tick')),
+      h('div', {}, h('div', {}, 'Rest timer'), h('div', { class: 'muted small' }, 'Counts down between sets')),
       h('button', { class: 'switch' + (timerOn ? ' on' : ''), role: 'switch', 'aria-checked': String(timerOn), 'aria-label': 'Rest timer',
         onclick: () => { timerOn = !timerOn; store.set('wk.timer', timerOn); if (!timerOn) rest = null; render(); } }, h('i'))),
       timerOn && [
