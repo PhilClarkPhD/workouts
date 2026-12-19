@@ -387,21 +387,14 @@ function adjustRest(d) {
   tickRest();
 }
 
-// Chimes are synthesised, so there are no sound files to download. Each note is [pitch in Hz, start, length] in seconds.
-const CHIMES = {
-  rise:     { label: 'Rise',      wave: 'triangle', notes: [[523.25, 0, .2], [659.25, .14, .2], [783.99, .28, .2], [1046.5, .42, .6]] },
-  dingdong: { label: 'Ding dong', wave: 'sine',     notes: [[1318.5, 0, .8], [1046.5, .38, 1.1]] },
-  sparkle:  { label: 'Sparkle',   wave: 'sine',     notes: [[1568, 0, .16], [2093, .08, .16], [2637, .16, .16], [3136, .24, .6]] },
-  tada:     { label: 'Ta-da',     wave: 'triangle', notes: [[523.25, 0, .13], [523.25, .16, .13], [659.25, .32, .7], [783.99, .32, .7], [1046.5, .32, .7]] },
-  beeps:    { label: 'Beeps',     wave: 'sine',     notes: [[880, 0, .2], [880, .3, .2], [880, .6, .2]] },
-};
-const chimeName = 'rise';
+// The chime is synthesised, so there is no sound file to download. Each note is [pitch in Hz, start, length] in seconds.
+const CHIME = { wave: 'sine', notes: [[880, 0, .2], [880, .3, .2], [880, .6, .2]] }; // three beeps
 
-function playChime(name) {
+function playChime() {
   if (!audio) return;
   try {
     audio.resume();
-    const c = CHIMES[name], t0 = audio.currentTime + 0.03;
+    const c = CHIME, t0 = audio.currentTime + 0.03;
     c.notes.forEach(([freq, at, len]) => {
       const o = audio.createOscillator(), g = audio.createGain();
       o.type = c.wave; o.frequency.value = freq;
@@ -416,7 +409,7 @@ function playChime(name) {
 }
 function chime() {
   if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
-  playChime(chimeName);
+  playChime();
 }
 const fmtSecs = secs => Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0');
 // Runs off the clock, not a counter, so the time is still right after the phone was locked.
