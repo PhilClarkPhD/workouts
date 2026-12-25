@@ -40,6 +40,7 @@ function doPost(e) {
     lock.waitLock(20000);
     try {
       if (req.action === 'saveSession') saveSession_(req);
+      else if (req.action === 'deleteSession') deleteSession_(req);
       else if (req.action === 'createWorkout') createWorkout_(req.name, req.exercises);
       else throw new Error('Unknown action: ' + req.action);
     } finally {
@@ -202,4 +203,21 @@ function saveSession_(req) {
     for (let i = 0; i < SETS; i++) values.push(sets[i] ? sets[i][0] + 'x' + sets[i][1] : '-');
     sh.getRange(row, e.col, 1, SETS).setValues([values]);
   });
+}
+
+/** Deletes the row for one session. Safe to call twice: a date that is not there is ignored. */
+function deleteSession_(req) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(req.date))) throw new Error('Bad date.');
+  const ss = SpreadsheetApp.getActive();
+  const tz = ss.getSpreadsheetTimeZone();
+  const sh = ss.getSheetByName(req.workout);
+  if (!sh) return;
+  if (!isWorkoutSheet_(sh)) throw new Error('"' + req.workout + '" is not a workout tab.');
+  const dates = sh.getRange(1, 1, Math.max(sh.getLastRow(), 1), 1).getValues();
+  for (let i = dates.length - 1; i >= 1; i--) { // bottom up, so deleting a row does not shift the ones still to check
+    if (!isDate_(dates[i][0]) || Utilities.formatDate(dates[i][0], tz, 'yyyy-MM-dd') !== req.date) continue;
+    // Sheets refuses to delete the last row below the frozen header, so that one is emptied instead.
+    if (sh.getMaxRows() - sh.getFrozenRows() > 1) sh.deleteRow(i + 1);
+    else sh.getRange(i + 1, 1, 1, sh.getMaxColumns()).clearContent();
+  }
 }

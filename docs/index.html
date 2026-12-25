@@ -77,6 +77,10 @@
   .list { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 4px 18px; }
   .list > div { padding: 12px 0; border-top: 1px solid var(--line); }
   .list > div:first-child { border-top: 0; }
+  /* A row that slides left to uncover a Delete button */
+  .list > .swipe { position: relative; padding: 0; overflow: hidden; touch-action: pan-y; }
+  .swipe .row { position: relative; padding: 12px 0; background: var(--surface); -webkit-user-select: none; user-select: none; }
+  .swipe .del { position: absolute; right: 0; top: 6px; bottom: 6px; width: 76px; border-radius: 10px; background: #c8372d; color: #fff; font-size: 14px; font-weight: 600; }
 
   /* Workout */
   .topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
@@ -243,7 +247,7 @@ const fmtSet = set => set ? set[0] + '×' + set[1] : '–';
 // changes not yet sent ("outbox"), so everything works offline and syncs when it can.
 // With no sheet connected, optional demo data from data.js (not published) is used instead.
 let api = store.get('wk.api', null);       // { url, key } of the Apps Script web app
-let outbox = store.get('wk.outbox', []);   // [{ action: 'saveSession' | 'createWorkout', ... }]
+let outbox = store.get('wk.outbox', []);   // [{ action: 'saveSession' | 'deleteSession' | 'createWorkout', ... }]
 let workouts = [];
 const sync = { busy: false, error: '', rejected: false };
 const byName = name => workouts.find(w => w.name === name);
@@ -251,6 +255,9 @@ const byName = name => workouts.find(w => w.name === name);
 function applyOp(op) {
   if (op.action === 'createWorkout') {
     if (!byName(op.name)) workouts.push({ name: op.name, exercises: op.exercises.slice(), sessions: [] });
+  } else if (op.action === 'deleteSession') {
+    const w = byName(op.workout);
+    if (w) w.sessions = w.sessions.filter(x => x.date !== op.date);
   } else if (op.action === 'saveSession') {
     const w = byName(op.workout);
     if (!w) return;
@@ -485,7 +492,47 @@ function startWorkout(w) {
   go('workout');
 }
 
+// Makes `row` slide left under the finger to uncover the button behind it. Only one row stays open at a time.
+let closeSwipe = null;
+function swipeable(row, button) {
+  const OPEN = 84;
+  let x0 = null, y0 = 0, pos = 0, open = false, dragging = false;
+  const move = (v, animate) => { pos = v; row.style.transition = animate ? 'transform .18s' : 'none'; row.style.transform = v ? 'translateX(' + v + 'px)' : ''; };
+  const settle = toOpen => {
+    open = toOpen; move(open ? -OPEN : 0, true);
+    if (open) { if (closeSwipe && closeSwipe !== close) closeSwipe(); closeSwipe = close; } else if (closeSwipe === close) closeSwipe = null;
+  };
+  const close = () => settle(false);
+  row.addEventListener('pointerdown', e => { x0 = e.clientX; y0 = e.clientY; dragging = false; });
+  row.addEventListener('pointermove', e => {
+    if (x0 === null) return;
+    const d = e.clientX - x0;
+    if (!dragging) {
+      if (Math.abs(d) < 8 || Math.abs(d) < Math.abs(e.clientY - y0)) return; // not a sideways drag (yet)
+      dragging = true;
+      try { row.setPointerCapture(e.pointerId); } catch (err) {}
+    }
+    move(Math.min(0, Math.max(-OPEN, (open ? -OPEN : 0) + d)), false);
+  });
+  const end = () => {
+    if (x0 === null) return;
+    x0 = null;
+    if (dragging) settle(pos < -OPEN / 2);
+    else if (open) close(); // a tap on an open row closes it
+  };
+  row.addEventListener('pointerup', end);
+  row.addEventListener('pointercancel', end);
+  return h('div', { class: 'swipe' }, button, row);
+}
+function deleteSession(x) {
+  if (!confirm('Delete ' + x.workout + ' from ' + fmtDate(x.date) + '?' + (api ? ' It will be removed from the sheet too.' : ''))) return;
+  banner = null;
+  queue({ action: 'deleteSession', workout: x.workout, date: x.date });
+  render();
+}
+
 function homeView() {
+  closeSwipe = null;
   const active = draft && byName(draft.workout) ? draft : null;
   const all = workouts.flatMap(w => w.sessions.map(x => ({ date: x.date, workout: w.name }))).sort((a, b) => b.date.localeCompare(a.date));
   const month = todayISO().slice(0, 7);
@@ -528,8 +575,9 @@ function homeView() {
       h('div', { class: 'tile' }, h('div', { class: 'v num' }, all.filter(x => x.date.startsWith(month)).length), h('div', { class: 'k' }, 'this month')),
       h('div', { class: 'tile' }, h('div', { class: 'v num' }, all.length ? Math.round((toDate(todayISO()) - toDate(all[all.length - 1].date)) / 6048e5) : 0), h('div', { class: 'k' }, 'weeks in'))),
     h('h2', {}, 'Recent'),
-    h('div', { class: 'list' }, all.slice(0, 6).map(x =>
-      h('div', { class: 'row' }, h('span', {}, x.workout), h('span', { class: 'muted small' }, fmtDate(x.date) + ' · ' + ago(x.date)))))] : null,
+    h('div', { class: 'list' }, all.slice(0, 6).map(x => swipeable(
+      h('div', { class: 'row' }, h('span', {}, x.workout), h('span', { class: 'muted small' }, fmtDate(x.date) + ' · ' + ago(x.date))),
+      h('button', { class: 'del', 'aria-label': 'Delete ' + x.workout + ' from ' + fmtDate(x.date), onclick: () => deleteSession(x) }, 'Delete'))))] : null,
     h('h2', {}, 'Settings'),
     h('div', { class: 'card' }, h('div', { class: 'row' },
       h('div', {}, h('div', {}, 'Rest timer'), h('div', { class: 'muted small' }, 'Counts down between sets')),
