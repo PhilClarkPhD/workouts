@@ -255,6 +255,7 @@ function applyOp(op) {
     const w = byName(op.workout);
     if (!w) return;
     const sess = { date: op.date, sets: op.sets };
+    for (const ex of Object.keys(op.sets)) if (!w.exercises.includes(ex)) w.exercises.push(ex); // added mid-workout
     const i = w.sessions.findIndex(x => x.date === op.date);
     if (i >= 0) w.sessions[i] = sess; else w.sessions.push(sess);
   }
@@ -355,6 +356,7 @@ function applyUpdate() {
 }
 let openCard = null; // workout expanded on the home screen
 let build = null;  // new-workout form
+let adding = null; // add-an-exercise form on the workout screen: { name, error }
 let conn = null;   // sheet-connection form
 const VIEWS = { home: homeView, workout: workoutView, progress: progressView, builder: builderView, connect: connectView };
 
@@ -476,7 +478,8 @@ function startWorkout(w) {
       return { w: p[0], r: p[1], done: false };
     });
   }
-  draft = { workout: w.name, date: todayISO(), open: w.exercises[0], sets };
+  draft = { workout: w.name, date: todayISO(), open: w.exercises[0], sets, extra: [] };
+  adding = null;
   store.set('wk.draft', draft);
   banner = null;
   go('workout');
@@ -656,12 +659,31 @@ function stepper(set, key, step, label) {
     h('button', { 'aria-label': 'More ' + label, onclick: () => bump(step) }, '+'));
 }
 
-function workoutView() {
-  const w = byName(draft.workout);
-  const total = w.exercises.length * 3;
-  const doneCount = w.exercises.reduce((n, ex) => n + draft.sets[ex].filter(x => x.done).length, 0);
+// The workout's exercises plus any added during this session (draft.extra).
+function draftExercises(w) {
+  return w.exercises.concat((draft.extra || []).filter(ex => !w.exercises.includes(ex)));
+}
+function addExercise() {
+  const w = byName(draft.workout), list = draftExercises(w);
+  const name = adding.name.trim().replace(/\s+/g, ' ');
+  if (!name) { adding.error = 'Type the exercise name.'; render(); return; }
+  if (list.some(ex => ex.toLowerCase() === name.toLowerCase())) { adding.error = name + ' is already in this workout.'; render(); return; }
+  // Start from the last time she did this exercise in any workout, if she has.
+  const prev = workouts.map(x => lastSets(x, name)).filter(Boolean).sort((a, b) => a.date.localeCompare(b.date)).pop();
+  const fallback = prev ? prev.sets.find(Boolean) : [0, 8];
+  draft.sets[name] = [0, 1, 2].map(i => { const p = (prev && prev.sets[i]) || fallback; return { w: p[0], r: p[1], done: false }; });
+  draft.extra = (draft.extra || []).concat(name);
+  draft.open = name;
+  adding = null;
+  saveDraft(); render();
+}
 
-  const cards = w.exercises.map(ex => {
+function workoutView() {
+  const w = byName(draft.workout), exercises = draftExercises(w);
+  const total = exercises.length * 3;
+  const doneCount = exercises.reduce((n, ex) => n + draft.sets[ex].filter(x => x.done).length, 0);
+
+  const cards = exercises.map(ex => {
     const sets = draft.sets[ex];
     const done = sets.filter(x => x.done).length;
     const open = draft.open === ex;
@@ -682,8 +704,8 @@ function workoutView() {
                  onclick: () => {
                    set.done = !set.done;
                    // When the last set of an exercise is ticked, move on to the next unfinished one.
-                   if (set.done && sets.every(x => x.done)) draft.open = w.exercises.find(e => !draft.sets[e].every(x => x.done)) || null;
-                   if (set.done) { if (w.exercises.every(e => draft.sets[e].every(x => x.done))) rest = null; else startRest(); }
+                   if (set.done && sets.every(x => x.done)) draft.open = exercises.find(e => !draft.sets[e].every(x => x.done)) || null;
+                   if (set.done) { if (exercises.every(e => draft.sets[e].every(x => x.done))) rest = null; else startRest(); }
                    saveDraft(); render();
                  } }, '✓'))))]
         : done > 0 && done < 3 || done === 3
@@ -702,6 +724,21 @@ function workoutView() {
     h('div', { class: 'progress', role: 'progressbar', 'aria-valuenow': doneCount, 'aria-valuemax': total },
       h('i', { style: 'width:' + (100 * doneCount / total) + '%' })),
     cards,
+    adding
+      ? h('div', { class: 'card' },
+          h('label', { class: 'field' }, h('span', {}, 'Add an exercise'),
+            h('input', { type: 'text', list: 'known', value: adding.name, placeholder: 'Exercise name', maxlength: 40,
+              oninput: e => { adding.name = e.target.value; },
+              onkeydown: e => { if (e.key === 'Enter') addExercise(); } })),
+          h('datalist', { id: 'known' }, Array.from(new Set(workouts.flatMap(x => x.exercises)))
+            .filter(k => !exercises.includes(k)).sort().map(k => h('option', { value: k }))),
+          adding.error && h('p', { class: 'error' }, adding.error),
+          h('button', { class: 'btn ghost', onclick: addExercise }, 'Add to this workout'),
+          h('div', { class: 'actions' }, h('button', { class: 'link', onclick: () => { adding = null; render(); } }, 'Cancel')))
+      : h('button', { class: 'btn new', onclick: () => {
+          adding = { name: '', error: '' }; render();
+          app.querySelector('.field input').focus();
+        } }, '+ Add exercise'),
     h('div', { class: 'footer' },
       h('div', { id: 'rest', class: 'rest', hidden: true },
         h('i'),
@@ -718,9 +755,12 @@ function finishWorkout() {
   const w = byName(draft.workout);
   const sets = {}, bests = [];
   let any = false;
-  for (const ex of w.exercises) {
-    sets[ex] = draft.sets[ex].map(x => x.done ? [x.w, x.r] : null);
-    const done = sets[ex].filter(Boolean);
+  for (const ex of draftExercises(w)) {
+    const logged = draft.sets[ex].map(x => x.done ? [x.w, x.r] : null);
+    const done = logged.filter(Boolean);
+    // An exercise added today but never started is dropped, so it doesn't get a column in the sheet.
+    if (!done.length && !w.exercises.includes(ex)) continue;
+    sets[ex] = logged;
     if (!done.length) continue;
     any = true;
     const before = exHistory(w, ex);
@@ -728,11 +768,11 @@ function finishWorkout() {
     if (before.length && top > Math.max(...before.map(x => x.top))) bests.push(ex + ': ' + top + ' lb');
   }
   if (!any) { alert('Tick at least one set first, or use Discard.'); return; }
-  const unfinished = w.exercises.length * 3 - Object.values(sets).flat().filter(Boolean).length;
+  const unfinished = Object.values(sets).flat().filter(x => !x).length;
   if (unfinished && !confirm(unfinished + ' set(s) not ticked will be saved as skipped. Finish anyway?')) return;
 
   const op = { action: 'saveSession', workout: w.name, date: draft.date, sets };
-  draft = null; rest = null; store.del('wk.draft');
+  draft = null; rest = null; adding = null; store.del('wk.draft');
   banner = { title: bests.length ? 'Saved. New personal best!' : 'Saved. Nice work!', lines: bests };
   queue(op);
   go('home');

@@ -18,7 +18,7 @@
  *
  * Sheet layout it expects, one tab per workout:
  *   A1 = "Date"; each exercise name in row 1 heads a block of 3 columns (B, E, H, ...).
- *   Each later row is one session: date in column A, then cells like "135x8". "X" = skipped set.
+ *   Each later row is one session: date in column A, then cells like "135x8". A set that was skipped is "-" (anything that is not weight x reps reads as skipped).
  * Tabs whose A1 is not "Date" are ignored.
  */
 
@@ -199,7 +199,7 @@ function saveSession_(req) {
     const sets = req.sets[e.name];
     if (!sets) return;
     const values = [];
-    for (let i = 0; i < SETS; i++) values.push(sets[i] ? sets[i][0] + 'x' + sets[i][1] : 'X');
+    for (let i = 0; i < SETS; i++) values.push(sets[i] ? sets[i][0] + 'x' + sets[i][1] : '-');
     sh.getRange(row, e.col, 1, SETS).setValues([values]);
   });
 }
