@@ -159,6 +159,9 @@
     width: 100%; height: 52px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface);
     padding: 0 16px; font-size: 17px; font-weight: 600; margin-bottom: 12px;
   }
+  .seg { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); margin-bottom: 12px; }
+  .seg button { flex: 1; height: 36px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--muted); }
+  .seg button.on { background: var(--accent-soft); color: var(--ink); }
   .chart { position: relative; touch-action: pan-y; margin: 6px -6px 0; }
   .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
   .chart text { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
@@ -315,7 +318,7 @@ function lastSets(w, ex) {
   }
   return null;
 }
-function history(w, ex) {
+function exHistory(w, ex) {
   return w.sessions
     .map(x => ({ date: x.date, sets: x.sets[ex] || [] }))
     .filter(x => x.sets.some(Boolean))
@@ -327,6 +330,19 @@ let view = 'home';
 let banner = null;
 let draft = store.get('wk.draft', null);
 let picked = null; // "Workout A|Bench Press"
+// What the Progress chart plots. Each `of` gets one workout's logged sets as [weight, reps] pairs.
+const epley = set => set[1] === 1 ? set[0] : set[0] * (1 + set[1] / 30); // estimated one-rep max
+const METRICS = {
+  top:  { label: 'Heaviest', title: 'Heaviest set each workout (lb)',
+          of: sets => Math.max(...sets.map(v => v[0])) },
+  e1rm: { label: 'Est. 1RM', title: 'Estimated one-rep max (lb)',
+          of: sets => Math.round(Math.max(...sets.map(epley))) },
+  vol:  { label: 'Volume', title: 'Total weight lifted each workout (lb)',
+          of: sets => sets.reduce((sum, v) => sum + v[0] * v[1], 0) },
+};
+let metric = store.get('wk.metric', 'top');
+if (!METRICS[metric]) metric = 'top';
+const fmtN = v => v >= 10000 ? (v / 1000).toFixed(1) + 'k' : v.toLocaleString();
 const app = document.getElementById('app');
 const tabs = document.getElementById('tabs');
 
@@ -707,7 +723,7 @@ function finishWorkout() {
     const done = sets[ex].filter(Boolean);
     if (!done.length) continue;
     any = true;
-    const before = history(w, ex);
+    const before = exHistory(w, ex);
     const top = Math.max(...done.map(v => v[0]));
     if (before.length && top > Math.max(...before.map(x => x.top))) bests.push(ex + ': ' + top + ' lb');
   }
@@ -723,20 +739,20 @@ function finishWorkout() {
 }
 
 /* ---------- progress ---------- */
-function lineChart(points) {
+function lineChart(points, label) {
   const W = 340, H = 190, m = { l: 30, r: 40, t: 14, b: 24 };
-  const vals = points.map(p => p.top), lo = Math.min(...vals), hi = Math.max(...vals);
-  const step = [5, 10, 20, 25, 50, 100].find(x => (hi - lo) / x <= 4) || 200;
+  const vals = points.map(p => p.v), lo = Math.min(...vals), hi = Math.max(...vals);
+  const step = [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000].find(x => (hi - lo) / x <= 4) || 10000;
   const y0 = Math.floor(lo / step) * step, y1 = Math.max(Math.ceil(hi / step) * step, y0 + step);
   const t = points.map(p => +toDate(p.date)), t0 = t[0], t1 = t[t.length - 1];
   const x = v => t1 === t0 ? (m.l + W - m.r) / 2 : m.l + (v - t0) / (t1 - t0) * (W - m.l - m.r);
   const y = v => H - m.b - (v - y0) / (y1 - y0) * (H - m.t - m.b);
-  const xy = points.map((p, i) => [x(t[i]), y(p.top)]);
+  const xy = points.map((p, i) => [x(t[i]), y(p.v)]);
 
   const grid = [];
   for (let v = y0; v <= y1; v += step) grid.push(
     s('line', { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: 'var(--line)', 'stroke-width': 1 }),
-    s('text', { x: m.l - 6, y: y(v) + 4, 'text-anchor': 'end' }, v));
+    s('text', { x: m.l - 6, y: y(v) + 4, 'text-anchor': 'end' }, v >= 1000 ? v / 1000 + 'k' : v));
 
   const months = [];
   const d = new Date(t0); d.setDate(1); d.setMonth(d.getMonth() + 1);
@@ -749,12 +765,12 @@ function lineChart(points) {
   const cross = s('line', { y1: m.t, y2: H - m.b, stroke: 'var(--muted)', 'stroke-width': 1, visibility: 'hidden' });
   const dot = s('circle', { r: 5, fill: 'var(--accent)', stroke: 'var(--surface)', 'stroke-width': 2, visibility: 'hidden' });
   const tip = h('div', { class: 'tip', hidden: true });
-  const svg = s('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Heaviest set per workout over time' },
+  const svg = s('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': label + ' over time' },
     grid, xLabels,
     s('polyline', { points: xy.map(p => p.join(',')).join(' '), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }),
     cross,
     s('circle', { cx: last[0], cy: last[1], r: 4, fill: 'var(--accent)', stroke: 'var(--surface)', 'stroke-width': 2 }),
-    s('text', { class: 'end', x: last[0] + 8, y: last[1] + 4 }, vals[vals.length - 1]),
+    s('text', { class: 'end', x: last[0] + 8, y: last[1] + 4 }, fmtN(vals[vals.length - 1])),
     dot);
   const wrap = h('div', { class: 'chart' }, svg, tip);
 
@@ -764,7 +780,7 @@ function lineChart(points) {
     xy.forEach((p, j) => { if (Math.abs(p[0] - px) < Math.abs(xy[i][0] - px)) i = j; });
     cross.setAttribute('x1', xy[i][0]); cross.setAttribute('x2', xy[i][0]); cross.setAttribute('visibility', 'visible');
     dot.setAttribute('cx', xy[i][0]); dot.setAttribute('cy', xy[i][1]); dot.setAttribute('visibility', 'visible');
-    tip.replaceChildren(h('b', {}, points[i].top + ' lb'), ' · ' + fmtDate(points[i].date), h('br'), points[i].sets.map(fmtSet).join('  '));
+    tip.replaceChildren(h('b', {}, points[i].v.toLocaleString() + ' lb'), ' · ' + fmtDate(points[i].date), h('br'), points[i].sets.map(fmtSet).join('  '));
     tip.hidden = false;
     const half = tip.offsetWidth / 2;
     tip.style.left = Math.min(Math.max(xy[i][0] * k, half), box.width - half) + 'px';
@@ -785,27 +801,35 @@ function progressView() {
       onchange: e => { picked = e.target.value; body.replaceChildren(...progressBody()); } },
     workouts.map(w => h('optgroup', { label: w.name }, w.exercises.map(e =>
       h('option', { value: w.name + '|' + e, selected: w.name + '|' + e === picked }, e)))));
-  return h('div', {}, h('h1', {}, 'Progress'), select, body);
+  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'What to plot' });
+  const drawSeg = () => seg.replaceChildren(...Object.keys(METRICS).map(k =>
+    h('button', { class: k === metric ? 'on' : '', 'aria-pressed': String(k === metric),
+      onclick: () => { metric = k; store.set('wk.metric', k); drawSeg(); body.replaceChildren(...progressBody()); } }, METRICS[k].label)));
+  drawSeg();
+  return h('div', {}, h('h1', {}, 'Progress'), select, seg, body);
 }
 function progressBody() {
   const [wName, ex] = picked.split('|');
-  const points = history(byName(wName), ex);
+  const m = METRICS[metric];
+  const points = exHistory(byName(wName), ex).map(p => ({ ...p, v: m.of(p.sets.filter(Boolean)) }));
   if (!points.length) return [h('div', { class: 'card muted' }, 'No sets logged yet.')];
 
-  const best = points.reduce((a, b) => b.top > a.top ? b : a);
-  const first = points[0], latest = points[points.length - 1], delta = latest.top - first.top;
+  const best = points.reduce((a, b) => b.v > a.v ? b : a);
+  const first = points[0], latest = points[points.length - 1], delta = latest.v - first.v;
+  // The chip to highlight in History: the set that produced the plotted number (none for volume, which is all of them).
+  const isTop = (set, p) => set && (metric === 'top' ? set[0] === p.v : metric === 'e1rm' && Math.round(epley(set)) === p.v);
   return [
     h('div', { class: 'tiles' },
-      h('div', { class: 'tile' }, h('div', { class: 'v num' }, best.top), h('div', { class: 'k' }, 'best lb · ' + fmtDate(best.date))),
-      h('div', { class: 'tile' }, h('div', { class: 'v num' }, latest.top), h('div', { class: 'k' }, 'latest lb')),
-      h('div', { class: 'tile' }, h('div', { class: 'v num' }, (delta > 0 ? '+' : delta < 0 ? '−' : '') + Math.abs(delta)), h('div', { class: 'k' }, 'lb since ' + fmtDate(first.date, { month: 'short' })))),
-    h('h2', {}, 'Heaviest set each workout (lb)'),
-    h('div', { class: 'card' }, lineChart(points)),
+      h('div', { class: 'tile' }, h('div', { class: 'v num' }, fmtN(best.v)), h('div', { class: 'k' }, 'best lb · ' + fmtDate(best.date))),
+      h('div', { class: 'tile' }, h('div', { class: 'v num' }, fmtN(latest.v)), h('div', { class: 'k' }, 'latest lb')),
+      h('div', { class: 'tile' }, h('div', { class: 'v num' }, (delta > 0 ? '+' : delta < 0 ? '−' : '') + fmtN(Math.abs(delta))), h('div', { class: 'k' }, 'lb since ' + fmtDate(first.date, { month: 'short' })))),
+    h('h2', {}, m.title),
+    h('div', { class: 'card' }, lineChart(points, m.title)),
     h('h2', {}, 'History'),
     h('div', { class: 'list' }, points.slice().reverse().slice(0, 12).map(p =>
       h('div', { class: 'row' },
         h('span', { class: 'small' }, fmtDate(p.date)),
-        h('span', { class: 'chips' }, p.sets.map(set => h('span', { class: 'chip' + (set && set[0] === p.top ? ' top' : '') }, fmtSet(set)))))))];
+        h('span', { class: 'chips' }, p.sets.map(set => h('span', { class: 'chip' + (isTop(set, p) ? ' top' : '') }, fmtSet(set)))))))];
 }
 
 /* ---------- start ---------- */
